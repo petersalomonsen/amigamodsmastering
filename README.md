@@ -26,7 +26,7 @@ Both are mastered to about -14 LUFS.
 | 02 | `ST-20:acidbd01` | kick | sine swept 206 → 56 Hz, a click, a 180 Hz knock, light drive |
 | 03 | `maj.strpad.u110` | string pad, C major chord | The sample is a whole chord (G3 C4 E4 G4, measured). Played by a small bowed section: per chord note two bowed waveguide strings (left, right), each with its own detuning, vibrato and drift, through a violin-family body; the module's volume swells press the bow harder. `setup.stringsBowed = false` gives the earlier version: 3 detuned PolyBLEP saws per note |
 | 04 | `min.strpad.u110` | string pad, C minor chord | the same, with E♭4 |
-| 05 | `korg15.long` | analog-style synth | 2 detuned saws and an octave saw through a resonant SVF low-pass whose cutoff swells slowly, like the sample |
+| 05 | `korg15.long` | analog-style synth | A stack of 5 detuned saws spread across the stereo field (`synthSaws`, `synthDetuneCents`, `synthSpread`) and an octave saw, through a resonant SVF low-pass per side whose cutoff swells slowly, like the sample |
 | 0A | `korg15.hi` | the same synth, an octave up | |
 | 06 | `ST-20:hihatcl-boss` | hi-hat | 6 square waves at the classic metallic ratios + noise, band-passed |
 | 07 | `ST-06:Boogieeffect` | metallic noise hit | band-passed noise and three modes (424, 476, 3170 Hz) from the sample's spectrum |

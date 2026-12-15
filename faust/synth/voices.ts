@@ -100,7 +100,9 @@ export class SynthSetup {
     // synth (korg15)
     synthCutoff: f32 = 11.0;       // x the note's pitch
     synthResonance: f32 = 0.9;
-    synthDetuneCents: f32 = 7.0;
+    synthDetuneCents: f32 = 7.0;   // the outermost saws, up and down
+    synthSaws: i32 = 5;            // detuned saws in the stack, 1..7
+    synthSpread: f32 = 0.7;        // 0 = all in the middle, 1 = outer saws hard left/right
     synthLfoHz: f32 = 0.6;
     synthLfoDepth: f32 = 0.35;
 
@@ -467,14 +469,16 @@ export class BowedStringsVoice extends Voice {
 }
 
 /**
- * The korg15 synth: two detuned saws and a saw an octave up through a
- * resonant low-pass that slowly swells, as the sampled patch does.
+ * The korg15 synth: a stack of detuned saws spread across the stereo field
+ * (synthSaws, 5 by default) and a saw an octave up in the middle, through a
+ * resonant low-pass per side that slowly swells, as the sampled patch does.
  */
+const MAX_SYNTH_SAWS = 7;
 export class SynthVoice extends Voice {
-    a: Saw = new Saw();
-    b: Saw = new Saw();
+    saws: StaticArray<Saw> = new StaticArray<Saw>(MAX_SYNTH_SAWS);
     o: Saw = new Saw();
-    lp: SVF = new SVF();
+    lpL: SVF = new SVF();
+    lpR: SVF = new SVF();
     lfo: Sine = new Sine();
     env: f32 = 0;
     noise: Noise;
@@ -482,11 +486,11 @@ export class SynthVoice extends Voice {
     constructor(setup: SynthSetup, patch: i32, seed: u32) {
         super(setup, patch);
         this.noise = new Noise(seed);
+        for (let i = 0; i < MAX_SYNTH_SAWS; i++) this.saws[i] = new Saw();
     }
 
     start(hz: f32, vol: f32): void {
-        this.a.phase = (this.noise.next() + 1.0) * 0.5;
-        this.b.phase = (this.noise.next() + 1.0) * 0.5;
+        for (let i = 0; i < MAX_SYNTH_SAWS; i++) this.saws[i].phase = (this.noise.next() + 1.0) * 0.5;
         this.o.phase = (this.noise.next() + 1.0) * 0.5;
         this.lfo.phase = 0.75;     // starts at its lowest: the sample dips, then swells
         this.env = 0;
@@ -494,14 +498,32 @@ export class SynthVoice extends Voice {
 
     frame(hz: f32): void {
         const s = this.setup;
+        const n = <i32>Mathf.max(1.0, Mathf.min(<f32>MAX_SYNTH_SAWS, <f32>s.synthSaws));
         const det = semisToRatio(s.synthDetuneCents * 0.01) - 1.0;
-        const x = this.a.next(hz * (1.0 + det)) + this.b.next(hz * (1.0 - det)) + this.o.next(hz * 2.0) * 0.6;
+        // same loudness whatever the count: unrelated saws add up by power
+        const g: f32 = Mathf.sqrt(2.0 / <f32>n);
+        let l: f32 = 0, r: f32 = 0;
+        for (let i = 0; i < n; i++) {
+            // -1 .. 1 across the stack: the outer saws are detuned the most and sit the widest
+            const k: i32 = 2 * i - (n - 1);
+            const pos: f32 = n == 1 ? <f32>0.0 : <f32>k / <f32>(n - 1);
+            const y = this.saws[i].next(hz * (1.0 + det * pos)) * g;
+            const pan: f32 = (pos * s.synthSpread + 1.0) * 0.7853982;   // 0 .. pi/2, equal power
+            l += y * Mathf.cos(pan) * 1.4142136;
+            r += y * Mathf.sin(pan) * 1.4142136;
+        }
+        const oct = this.o.next(hz * 2.0) * 0.6;
+        l += oct; r += oct;
         const lfo = this.lfo.next(s.synthLfoHz);
-        if ((this.t & 7) == 0) this.lp.set(hz * s.synthCutoff * (1.0 + s.synthLfoDepth * lfo), s.synthResonance);
+        if ((this.t & 7) == 0) {
+            const fc = hz * s.synthCutoff * (1.0 + s.synthLfoDepth * lfo);
+            this.lpL.set(fc, s.synthResonance);
+            this.lpR.set(fc, s.synthResonance);
+        }
         this.env += (1.0 - this.env) * 0.01;
-        const y = this.lp.lp(x) * this.env * 0.3;
-        this.left = y;
-        this.right = y;
+        const e = this.env * 0.3;
+        this.left = this.lpL.lp(l) * e;
+        this.right = this.lpR.lp(r) * e;
     }
 }
 
