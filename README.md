@@ -23,7 +23,7 @@ Both are mastered to about -14 LUFS.
 | # | Sample | Synth voice | How |
 |---|---|---|---|
 | 01 | `ST-13:fpiano5` | acoustic piano | Stiff-string waveguide with a hammer and a body (`faust/mpiano.dsp`, from the Marble Madness remake). The sample's partials are stretched like a real piano string (B ≈ 1.2·10⁻⁴ at C3), so `dispersion` is set to 4. A key-tracked bell at partial 9.5 gives the sample's colour. |
-| 02 | `ST-20:acidbd01` | kick | sine swept 206 → 56 Hz, a click, a 180 Hz knock, light drive |
+| 02 | `ST-20:acidbd01` | kick | sine swept down onto 56 Hz, a beater click and two drum-head modes (`kickHeadHz` and 1.6× that), light drive; rings up to `kickLength` instead of the sample's 85 ms. All of it is set in `synth.ts` (`kick…`) |
 | 03 | `maj.strpad.u110` | string pad, C major chord | The sample is a whole chord (G3 C4 E4 G4, measured). Played by a small bowed section: per chord note two bowed waveguide strings (left, right), each with its own detuning, vibrato and drift, through a violin-family body; the module's volume swells press the bow harder. `setup.stringsBowed = false` gives the earlier version: 3 detuned PolyBLEP saws per note |
 | 04 | `min.strpad.u110` | string pad, C minor chord | the same, with E♭4 |
 | 05 | `korg15.long` | analog-style synth | A stack of 5 detuned saws spread across the stereo field (`synthSaws`, `synthDetuneCents`, `synthSpread`) and an octave saw, through a resonant SVF low-pass per side whose cutoff swells slowly, like the sample |
@@ -74,10 +74,13 @@ and one shared reverb:
 | piano | centre | (its body has its own) | 0.35 | 0.5 |
 | strings | centre, full width | string-machine ensemble, mix 0.45 | 0.4 | |
 | lead (korg) | slightly right | light, slow | 0.25 | 0.12 |
-| kick, snare | centre | | 0.04, 0.18 | |
+| kick, snare | centre | | 0.12, 0.18 | snare 0.15 |
 | hi-hat | right | | 0.12 | |
 | perc (boogie, reverse snare) | left | | 0.2 | |
 
+- **Drum levels:** set by soloing each drum in the song (dry) and measuring its loud hits
+  (100 ms, K-weighted) against the music bed (piano, strings, lead, 400 ms): kick and snare
+  +2 LU, reverse snare 0, boogie −5, hi-hat −9.
 - **Reverb:** Zita (`faust/amigaroom.dsp`) as a send: a medium hall, 2.4 s, 25 ms pre-delay.
 - **Echo:** ping-pong, 0.48 s, feedback 0.5, each repeat darker. A third of it also goes to the reverb.
 - **Ensemble:** three modulated delays per side, a third of a cycle apart (slow sweep +
