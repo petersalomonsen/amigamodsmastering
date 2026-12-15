@@ -113,6 +113,10 @@ export class SynthSetup {
     kickHeadHz: f32 = 85.0;        // the drum head's resonance; a second mode rings 1.6x higher
     kickHeadRing: f32 = 0.4;       // how long the head rings (seconds)
     kickHeadMix: f32 = 0.5;        // how loud the head resonance is
+
+    // hihat: metallic squares and noise, band-passed high, plus a body band
+    hihatBodyHz: f32 = 3000.0;     // centre of the body band
+    hihatBody: f32 = 0.2;          // how much body (0 = the thin hat as before)
     synthLfoHz: f32 = 0.6;
     synthLfoDepth: f32 = 0.35;
 
@@ -591,6 +595,7 @@ export class DrumVoice extends Voice {
             this.hp.set(4500 * r, 0.7);
             this.lp.set(10000, 0.6);
             for (let i = 0; i < 6; i++) this.metal[i].phase = (this.noise.next() + 1.0) * 0.5;
+            this.lp2.set(this.setup.hihatBodyHz * r, 2.0);   // used as the body band-pass
             this.length = <i32>(0.1 / r * SR);
         } else if (p == PATCH_SNARE) {
             this.ampCoef = decayCoef(1.6);       // the long tail
@@ -649,8 +654,10 @@ export class DrumVoice extends Voice {
             m += this.metal[3].next(522.7 * 2.0 * r, 0.5);
             m += this.metal[4].next(540.0 * 2.0 * r, 0.5);
             m += this.metal[5].next(800.0 * 2.0 * r, 0.5);
-            const x = this.bp.bp(m * 0.15 + this.noise.next() * 0.8);
-            y = this.lp.lp(this.hp.hp(x)) * this.ampEnv * 1.2;
+            const src = m * 0.15 + this.noise.next() * 0.8;
+            const x = this.bp.bp(src);
+            const body = this.lp2.bp(src) * this.setup.hihatBody;
+            y = (this.lp.lp(this.hp.hp(x)) + body) * this.ampEnv * 1.2;
             this.ampEnv *= this.ampCoef;
         } else if (p == PATCH_SNARE) {
             const imp: f32 = t == 0 ? 1.0 : 0.0;

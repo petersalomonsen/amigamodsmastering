@@ -68,6 +68,10 @@ export function initializeMidiSynth(): void {
     setup.kickHeadRing = 0.2;           // how long the head rings
     setup.kickHeadMix = 0.5;            // how loud the head resonance is
 
+    // the hihat: a body band under the thin metallic top
+    setup.hihatBodyHz = 4000.0;         // centre of the body band
+    setup.hihatBody = 0.2;              // how much body (0 = thin as before; 0.5 = a lot)
+
     // the pitch tracker note C-2 plays, measured on each sample and put on A = 440 Hz
     setup.refHz[PATCH_PIANO] = 130.81;        // C3
     setup.refHz[PATCH_STRINGS_MAJ] = 261.63;  // chord root C4
@@ -87,7 +91,7 @@ export function initializeMidiSynth(): void {
     setup.gain[PATCH_STRINGS_MIN] = setup.stringsBowed ? 1.07 : 1.03;
     setup.gain[PATCH_SYNTH] = 0.9;
     setup.gain[PATCH_SYNTH_HI] = 0.9;
-    setup.gain[PATCH_HIHAT] = 2.16;
+    setup.gain[PATCH_HIHAT] = 1.55;
     setup.gain[PATCH_BOOGIE] = 0.94;
     setup.gain[PATCH_SNARE] = 1.37;
     setup.gain[PATCH_REVSNARE] = 1.95;

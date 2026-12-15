@@ -28,7 +28,7 @@ Both are mastered to about -14 LUFS.
 | 04 | `min.strpad.u110` | string pad, C minor chord | the same, with E♭4 |
 | 05 | `korg15.long` | analog-style synth | A stack of 5 detuned saws spread across the stereo field (`synthSaws`, `synthDetuneCents`, `synthSpread`) and an octave saw, through a resonant SVF low-pass per side whose cutoff swells slowly, like the sample |
 | 0A | `korg15.hi` | the same synth, an octave up | |
-| 06 | `ST-20:hihatcl-boss` | hi-hat | 6 square waves at the classic metallic ratios + noise, band-passed |
+| 06 | `ST-20:hihatcl-boss` | hi-hat | 6 square waves at the classic metallic ratios + noise, band-passed high, plus a narrower body band at 4 kHz (`hihatBodyHz`, `hihatBody`) |
 | 07 | `ST-06:Boogieeffect` | metallic noise hit | band-passed noise and three modes (424, 476, 3170 Hz) from the sample's spectrum |
 | 08 | `ST-20:assnare4` | snare | three drum modes (100, 205, 320 Hz) and band-passed noise: a short hit (the noise halves in ~20 ms), then the long tail from there |
 | 09 | `assbackwd` | reverse snare | noise and body with a rising envelope that stops at the sample's length |
@@ -80,7 +80,7 @@ and one shared reverb:
 
 - **Drum levels:** set by soloing each drum in the song (dry) and measuring its loud hits
   (100 ms, K-weighted) against the music bed (piano, strings, lead, 400 ms): kick and snare
-  +2 LU, reverse snare 0, boogie −5, hi-hat −9.
+  +2 LU, reverse snare 0, boogie −5, hi-hat −11.
 - **Reverb:** Zita (`faust/amigaroom.dsp`) as a send: a medium hall, 2.4 s, 25 ms pre-delay.
 - **Echo:** ping-pong, 0.48 s, feedback 0.5, each repeat darker. A third of it also goes to the reverb.
 - **Ensemble:** three modulated delays per side, a third of a cycle apart (slow sweep +
