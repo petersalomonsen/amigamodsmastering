@@ -1,0 +1,17 @@
+{
+  "allsongs": [
+    {
+      "name": "Sonic Dreams",
+      "songfilename": "tracks/sonic-dreams/song.js",
+      "synthfilename": "tracks/sonic-dreams/synth.ts"
+    },
+    {
+      "name": "Sonic Dreams (original samples)",
+      "songfilename": "tracks/sonic-dreams/song.js",
+      "synthfilename": "tracks/sonic-dreams/synth-samples.ts"
+    }
+  ],
+  "name": "Sonic Dreams",
+  "songfilename": "tracks/sonic-dreams/song.js",
+  "synthfilename": "tracks/sonic-dreams/synth.ts"
+}

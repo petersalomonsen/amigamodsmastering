@@ -1,0 +1,9 @@
+* -text -diff
+*.md text diff
+.gitattributes text diff
+*.js text diff
+*.mjs text diff
+*.ts text diff
+*.json text diff
+*.dsp text diff
+faust/protracker/samples/*.ts text -diff

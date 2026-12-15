@@ -1,0 +1,600 @@
+// Sonic Dreams: real-time synth voices in place of the module's 8-bit samples.
+//
+// The ProTracker replayer (faust/protracker/engine.ts) still runs every row,
+// tick and effect exactly as before: it decides when a note starts, its pitch
+// (the Paula period, which vibrato, portamento and arpeggio move) and its
+// volume (Cxx, Axy, EAx/EBx, tremolo). Instead of Paula stepping through a
+// sample at the period's rate, a SynthChannel reads those three things and
+// plays a synthesised instrument at the full output rate. Pitch is set from
+// the period in exact equal temperament (dsp.ts periodToSemis), so the
+// samples' tuning errors and the period table's rounding are gone too.
+//
+// A sample number without a patch falls back to the original Paula voice.
+//
+// Copyright (c) 2026 Peter Johan Salomonsen, all rights reserved (see LICENSE).
+// The piano is faust/mpiano.dsp from the "marble madness" remake.
+
+import { MidiChannel, MidiVoice } from '../../midi/midisynth';
+import { ProTrackerEngine } from '../protracker/engine';
+import { MpianoDsp, MpianoEffectDsp } from '../mpiano';
+import {
+    SR, Noise, Saw, Pulse, Sine, SVF, OnePole, Mode, Peak,
+    periodToSemis, semisToRatio, dbToGain, decayCoef, smoothCoef,
+} from './dsp';
+
+// ----------------------------------------------------------------- patches
+
+export const PATCH_NONE: i32 = 0;
+export const PATCH_PIANO: i32 = 1;
+export const PATCH_KICK: i32 = 2;
+export const PATCH_STRINGS_MAJ: i32 = 3;
+export const PATCH_STRINGS_MIN: i32 = 4;
+export const PATCH_SYNTH: i32 = 5;
+export const PATCH_SYNTH_HI: i32 = 6;
+export const PATCH_HIHAT: i32 = 7;
+export const PATCH_BOOGIE: i32 = 8;
+export const PATCH_SNARE: i32 = 9;
+export const PATCH_REVSNARE: i32 = 10;
+export const NUM_PATCHES: i32 = 11;
+
+/**
+ * What to play for each sample of the module, and how. One shared instance;
+ * synth.ts sets it up (see tracks/sonic-dreams/synth.ts).
+ */
+export class SynthSetup {
+    /** sample number (1-based) -> patch, 0 = play the original sample */
+    patchForSample: StaticArray<i32> = new StaticArray<i32>(32);
+    /** per patch: output gain (level match against the sample), linear */
+    gain: StaticArray<f32> = new StaticArray<f32>(NUM_PATCHES);
+    /** per patch: the pitch in Hz that the tracker note C-2 (period 428) plays */
+    refHz: StaticArray<f32> = new StaticArray<f32>(NUM_PATCHES);
+    /** per patch: seconds a cut note (a new note on the channel) takes to fade */
+    release: StaticArray<f32> = new StaticArray<f32>(NUM_PATCHES);
+
+    // piano (faust/mpiano.dsp)
+    pianoDamping: f32 = 0.6;       // string loss: lower rings longer
+    pianoDispersion: f32 = 4.0;    // stiffness: B = 3e-5 x this (measured on the sample: ~1.2e-4 at C3)
+    pianoHammerTone: f32 = 1.0;    // hammer low-pass
+    pianoChorus: f32 = 0.2;        // the piano body's chorus (width)
+    pianoVelocityFromVolume: f32 = 0.6;   // how much the row's volume brightens the hammer
+    // The sampled piano is one recorded note, transposed: its strong partials
+    // 8-11 move with the pitch. A bell that follows the note gives that colour.
+    pianoToneHarmonic: f32 = 9.5;
+    pianoToneQ: f32 = 1.4;
+    pianoToneDb: f32 = 9.0;
+
+    // strings (U-110 string pad chords)
+    stringsDetuneCents: f32 = 4.0;
+    stringsCutoff: f32 = 7.5;      // x the chord's root
+    stringsAttack: f32 = 0.008;
+
+    // synth (korg15)
+    synthCutoff: f32 = 11.0;       // x the note's pitch
+    synthResonance: f32 = 0.9;
+    synthDetuneCents: f32 = 7.0;
+    synthLfoHz: f32 = 0.6;
+    synthLfoDepth: f32 = 0.35;
+
+    /** A drum's recipe is tuned at the period the module plays it at: pitch ratio 1 there. */
+    drumAt(patch: i32, period: i32): void {
+        this.refHz[patch] = 1.0 / semisToRatio(periodToSemis(<f32>period));
+    }
+
+    constructor() {
+        for (let i = 0; i < NUM_PATCHES; i++) {
+            this.gain[i] = 1.0;
+            this.refHz[i] = 261.63;
+            this.release[i] = 0.05;
+        }
+    }
+}
+
+// ----------------------------------------------------------------- voices
+
+/** One sounding note. The channel sets `hz` and `vol` every frame. */
+export abstract class Voice {
+    active: bool = false;
+    releasing: bool = false;
+    patch: i32 = 0;
+    vol: f32 = 0;           // smoothed Paula volume, 0..1
+    volTarget: f32 = 0;
+    fade: f32 = 1;          // release fade, 1 -> 0
+    fadeCoef: f32 = 0.999;
+    t: i32 = 0;             // frames since the note started
+    left: f32 = 0;
+    right: f32 = 0;
+    setup: SynthSetup;
+
+    constructor(setup: SynthSetup, patch: i32) { this.setup = setup; this.patch = patch; }
+
+    trigger(hz: f32, vol: f32): void {
+        this.active = true;
+        this.releasing = false;
+        this.fade = 1;
+        this.t = 0;
+        this.vol = vol;
+        this.volTarget = vol;
+        this.start(hz, vol);
+    }
+
+    release(): void {
+        if (!this.active || this.releasing) return;
+        this.releasing = true;
+        this.fadeCoef = decayCoef(this.setup.release[this.patch]);
+        this.stop();
+    }
+
+    /** Render one frame into left/right (before volume and gain). */
+    render(hz: f32, volSmooth: f32): void {
+        this.vol += (this.volTarget - this.vol) * volSmooth;
+        this.frame(hz);
+        let g = this.vol * this.setup.gain[this.patch];
+        if (this.releasing) {
+            this.fade *= this.fadeCoef;
+            g *= this.fade;
+            if (this.fade < 0.0001) this.active = false;
+        }
+        this.left *= g;
+        this.right *= g;
+        this.t++;
+    }
+
+    abstract start(hz: f32, vol: f32): void;
+    abstract frame(hz: f32): void;
+    stop(): void { }
+}
+
+/**
+ * The piano's level per key C-1 .. B-3 in dB, so that each key at full volume
+ * plays as loud as the sample did there. The waveguide's output depends on how
+ * the hammer's (fixed-seed) excitation meets each string's partials, so it is
+ * uneven over the keyboard; measured with
+ *   node tools/instrument-test.mjs --scan 01   (+ render both, tools/compare.py --scan)
+ */
+const PIANO_KEY_DB: StaticArray<f32> = [
+        -5.4, -5.5, -1.9, -1.4, -3.1, -1.5, -8.6, -3.1, -9.2, -1.8, -1.0, -7.5,
+        -0.5, -7.9, -8.4, -2.1, -5.5, -0.5, -3.5, -5.2, -5.5, -0.7, -8.8, -6.1,
+        1.0, -5.9, -1.2, -4.3, -8.3, -1.7, -6.7, -1.4, -9.6, -3.1, 1.1, -7.9,
+];
+
+/** Acoustic piano: stiff-string waveguide, hammer and body from faust/mpiano.dsp. */
+export class PianoVoice extends Voice {
+    dsp: MpianoDsp = new MpianoDsp();
+    fin: StaticArray<f32> = new StaticArray<f32>(0);
+    fout: StaticArray<f32> = new StaticArray<f32>(2);
+    toneL: Peak = new Peak();
+    toneR: Peak = new Peak();
+    keyGain: f32 = 0.25;
+
+    constructor(setup: SynthSetup, patch: i32) {
+        super(setup, patch);
+        this.dsp.init(<i32>SR);
+    }
+
+    start(hz: f32, vol: f32): void {
+        const s = this.setup;
+        const d = this.dsp;
+        // like faust/mpiano.ts Mpiano.noteon: run the hammer 20 ms ahead, then open the gate
+        d.fHslider1 = hz;
+        d.fHslider2 = 1.0 - s.pianoVelocityFromVolume + s.pianoVelocityFromVolume * Mathf.sqrt(vol);
+        d.fHslider6 = s.pianoDamping;
+        d.fHslider5 = s.pianoDispersion;
+        d.fHslider3 = s.pianoHammerTone;
+        // The hammer is noise / t^1.8, so its first few noise values decide how hard
+        // it strikes: random by up to 9 dB. The tracker's volume is the dynamics
+        // here, so every strike starts the noise from the same state.
+        unchecked(d.iRec12[1] = 0);
+        unchecked(d.iRec12_1[1] = 0);
+        d.fButton0 = 1.0;
+        d.control();
+        for (let i = 0, n = <i32>(<f32>0.02 * SR); i < n; i++) d.frame(this.fin, this.fout);
+        d.fButton0 = 0.0;
+        d.fButton4 = 0.0;
+        d.control();
+        d.frame(this.fin, this.fout);
+        d.fButton4 = 1.0;
+        d.control();
+        // each key's level, matched to the sample's (see PIANO_KEY_DB)
+        const k = Mathf.max(0.0, Mathf.min(35.0, 12.0 + 12.0 * Mathf.log2(hz / s.refHz[this.patch])));
+        const k0 = <i32>Mathf.floor(k);
+        const k1 = k0 < 35 ? k0 + 1 : 35;
+        const db = PIANO_KEY_DB[k0] + (PIANO_KEY_DB[k1] - PIANO_KEY_DB[k0]) * (k - <f32>k0);
+        this.keyGain = 0.25 * 1.95 * dbToGain(db);
+        this.toneL.set(hz * s.pianoToneHarmonic, s.pianoToneQ, s.pianoToneDb);
+        this.toneR.set(hz * s.pianoToneHarmonic, s.pianoToneQ, s.pianoToneDb);
+    }
+
+    stop(): void {
+        this.dsp.fButton4 = 0.0;
+        this.dsp.control();
+    }
+
+    frame(hz: f32): void {
+        this.dsp.frame(this.fin, this.fout);
+        this.left = this.toneL.next(this.fout[0]) * this.keyGain;
+        this.right = this.toneR.next(this.fout[1]) * this.keyGain;
+    }
+}
+
+/**
+ * String pad chord (the module's maj/min.strpad.u110 samples are whole chords):
+ * per chord note three PolyBLEP saws, detuned and spread in stereo, through a
+ * low-pass that follows the chord.
+ */
+export class StringsVoice extends Voice {
+    // chord notes in semitones from the root, and their levels (from the sample's spectrum)
+    intervals: StaticArray<f32> = new StaticArray<f32>(4);
+    levels: StaticArray<f32> = new StaticArray<f32>(4);
+    saws: StaticArray<Saw> = new StaticArray<Saw>(12);
+    lpL: SVF = new SVF();
+    lpR: SVF = new SVF();
+    hpL: SVF = new SVF();
+    hpR: SVF = new SVF();
+    env: f32 = 0;
+    attackCoef: f32 = 0;
+    lastHz: f32 = 0;
+    noise: Noise;
+
+    constructor(setup: SynthSetup, patch: i32, minor: bool, seed: u32) {
+        super(setup, patch);
+        this.noise = new Noise(seed);
+        // G3 C4 E4 G4 (major) / G3 C4 Eb4 G4 (minor), root C4 at tracker C-2
+        this.intervals[0] = -5; this.levels[0] = dbToGain(0);
+        this.intervals[1] = 0; this.levels[1] = dbToGain(minor ? -1 : -3);
+        this.intervals[2] = minor ? 3 : 4; this.levels[2] = dbToGain(minor ? -3 : -2);
+        this.intervals[3] = 7; this.levels[3] = dbToGain(-3);
+        for (let i = 0; i < 12; i++) this.saws[i] = new Saw();
+        this.hpL.set(120, 0.7); this.hpR.set(120, 0.7);
+    }
+
+    start(hz: f32, vol: f32): void {
+        for (let i = 0; i < 12; i++) this.saws[i].phase = (this.noise.next() + 1.0) * 0.5;
+        this.env = 0;
+        this.attackCoef = smoothCoef(this.setup.stringsAttack);
+        this.lastHz = 0;
+    }
+
+    frame(hz: f32): void {
+        const s = this.setup;
+        if (hz != this.lastHz) {
+            this.lastHz = hz;
+            const fc = hz * s.stringsCutoff;
+            this.lpL.set(fc, 0.6); this.lpR.set(fc, 0.6);
+        }
+        const det = semisToRatio(s.stringsDetuneCents * 0.01) - 1.0;
+        let l: f32 = 0, r: f32 = 0;
+        for (let n = 0; n < 4; n++) {
+            const f = hz * semisToRatio(this.intervals[n]);
+            const lev = this.levels[n];
+            const a = this.saws[n * 3].next(f);
+            const b = this.saws[n * 3 + 1].next(f * (1.0 + det));
+            const c = this.saws[n * 3 + 2].next(f * (1.0 - det * 0.93));
+            l += (a + b * 0.6 + c * 0.3) * lev;
+            r += (a + b * 0.3 + c * 0.6) * lev;
+        }
+        this.env += (1.0 - this.env) * this.attackCoef;
+        this.left = this.hpL.hp(this.lpL.lp(l)) * this.env * 0.18;
+        this.right = this.hpR.hp(this.lpR.lp(r)) * this.env * 0.18;
+    }
+}
+
+/**
+ * The korg15 synth: two detuned saws and a saw an octave up through a
+ * resonant low-pass that slowly swells, as the sampled patch does.
+ */
+export class SynthVoice extends Voice {
+    a: Saw = new Saw();
+    b: Saw = new Saw();
+    o: Saw = new Saw();
+    lp: SVF = new SVF();
+    lfo: Sine = new Sine();
+    env: f32 = 0;
+    noise: Noise;
+
+    constructor(setup: SynthSetup, patch: i32, seed: u32) {
+        super(setup, patch);
+        this.noise = new Noise(seed);
+    }
+
+    start(hz: f32, vol: f32): void {
+        this.a.phase = (this.noise.next() + 1.0) * 0.5;
+        this.b.phase = (this.noise.next() + 1.0) * 0.5;
+        this.o.phase = (this.noise.next() + 1.0) * 0.5;
+        this.lfo.phase = 0.75;     // starts at its lowest: the sample dips, then swells
+        this.env = 0;
+    }
+
+    frame(hz: f32): void {
+        const s = this.setup;
+        const det = semisToRatio(s.synthDetuneCents * 0.01) - 1.0;
+        const x = this.a.next(hz * (1.0 + det)) + this.b.next(hz * (1.0 - det)) + this.o.next(hz * 2.0) * 0.6;
+        const lfo = this.lfo.next(s.synthLfoHz);
+        if ((this.t & 7) == 0) this.lp.set(hz * s.synthCutoff * (1.0 + s.synthLfoDepth * lfo), s.synthResonance);
+        this.env += (1.0 - this.env) * 0.01;
+        const y = this.lp.lp(x) * this.env * 0.3;
+        this.left = y;
+        this.right = y;
+    }
+}
+
+/** Drums: one class, the patch picks the recipe. Pitch follows the period. */
+export class DrumVoice extends Voice {
+    noise: Noise;
+    m1: Mode = new Mode();
+    m2: Mode = new Mode();
+    m3: Mode = new Mode();
+    bp: SVF = new SVF();
+    hp: SVF = new SVF();
+    lp: SVF = new SVF();
+    lp2: SVF = new SVF();
+    sine: Sine = new Sine();
+    metal: StaticArray<Pulse> = new StaticArray<Pulse>(6);
+    ampEnv: f32 = 0;
+    ampCoef: f32 = 0;
+    bodyEnv: f32 = 0;
+    bodyCoef: f32 = 0;
+    pitchEnv: f32 = 0;
+    pitchCoef: f32 = 0;
+    ratio: f32 = 1;
+    length: i32 = 0;        // frames until the one-shot ends (fades over 10 ms)
+
+    constructor(setup: SynthSetup, patch: i32, seed: u32) {
+        super(setup, patch);
+        this.noise = new Noise(seed);
+        for (let i = 0; i < 6; i++) this.metal[i] = new Pulse();
+    }
+
+    start(hz: f32, vol: f32): void {
+        // 1 at the period the module plays the drum at (SynthSetup.drumAt)
+        const r = hz;
+        this.ratio = r;
+        this.ampEnv = 1; this.bodyEnv = 1; this.pitchEnv = 1;
+        this.m1.reset(); this.m2.reset(); this.m3.reset(); this.bp.reset(); this.hp.reset(); this.lp.reset(); this.lp2.reset();
+        this.sine.phase = 0.0;
+        const p = this.patch;
+        if (p == PATCH_KICK) {
+            this.ampCoef = decayCoef(0.32);
+            this.pitchCoef = decayCoef(0.09);
+            this.bp.set(2500 * r, 0.5);
+            this.m1.set(180 * r, 0.08);
+            this.length = <i32>(0.085 / r * SR);
+        } else if (p == PATCH_HIHAT) {
+            this.ampCoef = decayCoef(0.2);
+            this.bp.set(7000 * r, 0.8);
+            this.hp.set(4500 * r, 0.7);
+            this.lp.set(10000, 0.6);
+            for (let i = 0; i < 6; i++) this.metal[i].phase = (this.noise.next() + 1.0) * 0.5;
+            this.length = <i32>(0.1 / r * SR);
+        } else if (p == PATCH_SNARE) {
+            this.ampCoef = decayCoef(1.6);
+            this.m1.set(205 * r, 0.9);
+            this.m2.set(320 * r, 0.5);
+            this.m3.set(100 * r, 0.5);
+            this.bp.set(3200 * r, 0.5);
+            this.hp.set(500 * r, 0.7);
+            this.lp.set(6000, 0.6);
+            this.length = <i32>(0.26 / r * SR);
+        } else if (p == PATCH_REVSNARE) {
+            // a snare backwards: the level rises until the sample's end, then stops
+            this.length = <i32>(0.16 / r * SR);
+            this.ampCoef = Mathf.pow(dbToGain(9.0), 1.0 / <f32>this.length);   // +9 dB over the length
+            this.ampEnv = dbToGain(-9.0);
+            this.bp.set(4000 * r, 0.6);
+            this.hp.set(600 * r, 0.7);
+            this.lp.set(9000, 0.7);
+            this.lp2.set(300 * r, 0.7);
+        } else if (p == PATCH_BOOGIE) {
+            this.ampCoef = decayCoef(1.6);
+            this.bodyCoef = decayCoef(1.8);
+            this.m1.set(424 * r, 0.8);
+            this.m2.set(476 * r, 0.7);
+            this.m3.set(3170 * r, 0.4);
+            this.bp.set(3000 * r, 0.7);
+            this.lp.set(7000, 0.6);
+            this.lp2.set(1500, 0.7);
+            this.length = <i32>(0.25 / r * SR);
+        }
+    }
+
+    frame(hz: f32): void {
+        const p = this.patch;
+        const r = this.ratio;
+        let y: f32 = 0;
+        const t = this.t;
+        if (p == PATCH_KICK) {
+            // sine sweeping 170 -> 52 Hz, a click on top, a little drive
+            const f: f32 = (56.0 + 150.0 * this.pitchEnv * this.pitchEnv) * r;
+            this.pitchEnv *= this.pitchCoef;
+            const click: f32 = t < <i32>(0.008 * SR) ? this.bp.bp(this.noise.next()) * (1.0 - <f32>t / (0.008 * SR)) : 0;
+            const knock = this.m1.next(t == 0 ? 1.0 : 0.0);
+            y = this.sine.next(f) * 1.6 + click * 3.0 + knock * 0.08;
+            y = y / (1.0 + Mathf.abs(y) * 0.35);
+            y *= this.ampEnv;
+            this.ampEnv *= this.ampCoef;
+        } else if (p == PATCH_HIHAT) {
+            // six square waves at the classic metallic ratios plus noise, band-passed
+            let m: f32 = 0;
+            m += this.metal[0].next(205.3 * 2.0 * r, 0.5);
+            m += this.metal[1].next(304.4 * 2.0 * r, 0.5);
+            m += this.metal[2].next(369.6 * 2.0 * r, 0.5);
+            m += this.metal[3].next(522.7 * 2.0 * r, 0.5);
+            m += this.metal[4].next(540.0 * 2.0 * r, 0.5);
+            m += this.metal[5].next(800.0 * 2.0 * r, 0.5);
+            const x = this.bp.bp(m * 0.15 + this.noise.next() * 0.8);
+            y = this.lp.lp(this.hp.hp(x)) * this.ampEnv * 1.2;
+            this.ampEnv *= this.ampCoef;
+        } else if (p == PATCH_SNARE) {
+            const imp: f32 = t == 0 ? 1.0 : 0.0;
+            const body = this.m1.next(imp) * 0.012 + this.m2.next(imp) * 0.006 + this.m3.next(imp) * 0.008;
+            const n = this.lp.lp(this.hp.hp(this.bp.bp(this.noise.next())));
+            y = body + n * 1.6 * this.ampEnv;
+            this.ampEnv *= this.ampCoef;
+        } else if (p == PATCH_REVSNARE) {
+            const nz = this.noise.next();
+            const n = this.lp.lp(this.hp.hp(this.bp.bp(nz)));
+            const low = this.lp2.lp(nz);
+            y = (n * 0.8 + low * 1.5 + this.sine.next(130.0 * r) * 0.2) * this.ampEnv;
+            this.ampEnv *= this.ampCoef;
+        } else if (p == PATCH_BOOGIE) {
+            const imp: f32 = t == 0 ? 1.0 : 0.0;
+            const body = this.m1.next(imp) * 0.02 + this.m2.next(imp) * 0.015 + this.m3.next(imp) * 0.003;
+            const nz = this.noise.next();
+            const n = this.lp.lp(this.bp.bp(nz)) + this.lp2.lp(nz) * 0.15;
+            y = body * this.bodyEnv + n * 0.5 * this.ampEnv;
+            this.ampEnv *= this.ampCoef;
+            this.bodyEnv *= this.bodyCoef;
+        }
+        // the one-shot ends like the sample did, with a 10 ms fade
+        const fadeLen = <i32>(0.01 * SR);
+        if (t >= this.length) {
+            const k: f32 = 1.0 - <f32>(t - this.length) / <f32>fadeLen;
+            if (k <= 0) { this.active = false; y = 0; } else y *= k;
+        }
+        this.left = y;
+        this.right = y;
+    }
+}
+
+// ----------------------------------------------------------------- channel
+
+class DisplayVoice extends MidiVoice {
+    nextframe(): void { }
+}
+
+const VOICES_PER_PATCH: i32 = 2;
+
+/**
+ * One tracker channel played by synth voices. Like PaulaChannel it is a MIDI
+ * channel, so the app's volume, pan, mute and solo work per tracker channel,
+ * and channel 0 advances the replayer once per frame.
+ */
+export class SynthChannel extends MidiChannel {
+    engine: ProTrackerEngine;
+    index: i32;
+    setup: SynthSetup;
+    voices2: StaticArray<Voice>;     // VOICES_PER_PATCH per patch (patch 0 unused)
+    current: Voice | null = null;
+    lastTrigger: i32 = 0;
+    paulaMode: bool = true;          // the current sample has no patch: play Paula's output
+    lastPeriod: i32 = -1;
+    hz: f32 = 0;
+    volSmooth: f32 = smoothCoef(0.003);
+    // the piano's body (comb network + chorus), shared by this channel's piano voices
+    pianoBody: MpianoEffectDsp = new MpianoEffectDsp();
+    bodyIn: StaticArray<f32> = new StaticArray<f32>(2);
+    bodyOut: StaticArray<f32> = new StaticArray<f32>(2);
+    /** Stereo position of this channel, -1 (left) .. 1 (right). */
+    position: f32 = 0;
+
+    constructor(engine: ProTrackerEngine, index: i32, setup: SynthSetup) {
+        super(1, (channel: MidiChannel) => new DisplayVoice(channel));
+        this.engine = engine;
+        this.index = index;
+        this.setup = setup;
+        const v = new StaticArray<Voice>(NUM_PATCHES * VOICES_PER_PATCH);
+        for (let p = 0; p < NUM_PATCHES; p++) {
+            for (let k = 0; k < VOICES_PER_PATCH; k++) {
+                const seed = <u32>(index * 7919 + p * 131 + k * 17 + 1);
+                let voice: Voice;
+                if (p == PATCH_PIANO) voice = new PianoVoice(setup, p);
+                else if (p == PATCH_STRINGS_MAJ) voice = new StringsVoice(setup, p, false, seed);
+                else if (p == PATCH_STRINGS_MIN) voice = new StringsVoice(setup, p, true, seed);
+                else if (p == PATCH_SYNTH || p == PATCH_SYNTH_HI) voice = new SynthVoice(setup, p, seed);
+                else voice = new DrumVoice(setup, p, seed);
+                v[p * VOICES_PER_PATCH + k] = voice;
+            }
+        }
+        this.voices2 = v;
+        this.pianoBody.init(<i32>SR);
+    }
+
+    controlchange(controller: u8, value: u8): void {
+        if ((controller >= 20 && controller < 40) || (controller >= 116 && controller <= 119)) {
+            this.engine.controlchange(controller, value);
+        } else {
+            super.controlchange(controller, value);
+        }
+    }
+
+    trigger(sample: i32, vol: f32): void {
+        // every sounding voice of this channel is cut, like Paula restarting
+        for (let i = 0; i < this.voices2.length; i++) this.voices2[i].release();
+        const patch = sample >= 0 ? this.setup.patchForSample[sample + 1] : PATCH_NONE;
+        if (patch == PATCH_NONE) {
+            this.paulaMode = true;
+            this.current = null;
+            return;
+        }
+        this.paulaMode = false;
+        // a free voice of this patch, else the one that has been releasing longest
+        let pick: Voice | null = null;
+        for (let k = 0; k < VOICES_PER_PATCH; k++) {
+            const v = this.voices2[patch * VOICES_PER_PATCH + k];
+            if (!v.active) { pick = v; break; }
+            if (pick === null || v.fade < (pick as Voice).fade) pick = v;
+        }
+        const v = pick as Voice;
+        v.trigger(this.hz, vol);
+        this.current = v;
+    }
+
+    preprocess(): void {
+        const e = this.engine;
+        const i = this.index;
+        if (i == 0) e.nextframe();
+
+        const s = this.setup;
+        const period = e.voicePeriod[i];
+        const vol = e.voiceVolume(i);
+        const cur = this.current;
+        if (period != this.lastPeriod) {
+            this.lastPeriod = period;
+            const patch = cur !== null ? (cur as Voice).patch : PATCH_NONE;
+            this.hz = s.refHz[patch] * semisToRatio(periodToSemis(<f32>period));
+        }
+        if (e.triggerCount[i] != this.lastTrigger) {
+            this.lastTrigger = e.triggerCount[i];
+            // the pitch belongs to the new patch
+            const sample = e.triggerSample[i];
+            const patch = sample >= 0 ? s.patchForSample[sample + 1] : PATCH_NONE;
+            this.hz = s.refHz[patch] * semisToRatio(periodToSemis(<f32>period));
+            this.trigger(sample, vol);
+        }
+        // Paula's volume register belongs to the channel, not the note: a releasing
+        // voice follows it too (the module's echoes re-strike a note at a lower volume)
+        for (let k = 0; k < this.voices2.length; k++) this.voices2[k].volTarget = vol;
+
+        let l: f32 = 0, r: f32 = 0;
+        let pl: f32 = 0, pr: f32 = 0;
+        for (let k = 0; k < this.voices2.length; k++) {
+            const v = this.voices2[k];
+            if (!v.active) continue;
+            v.render(this.hz, this.volSmooth);
+            if (v.patch == PATCH_PIANO) { pl += v.left; pr += v.right; }
+            else { l += v.left; r += v.right; }
+        }
+        // the piano body runs all the time so its tail rings out
+        this.bodyIn[0] = pl; this.bodyIn[1] = pr;
+        this.pianoBody.frame(this.bodyIn, this.bodyOut);
+        l += this.bodyOut[0];
+        r += this.bodyOut[1];
+
+        if (this.paulaMode) {
+            const p = e.out[i];
+            l += p; r += p;
+        }
+        // stereo position: a balance that keeps the near side at full level
+        const pos = this.position;
+        const gl: f32 = pos > 0 ? 1.0 - pos : 1.0;
+        const gr: f32 = pos < 0 ? 1.0 + pos : 1.0;
+        this.signal.left += l * gl;
+        this.signal.right += r * gr;
+    }
+
+    /** Set the piano body's chorus from the setup (call after changing it). */
+    applyPianoBody(): void {
+        this.pianoBody.fHslider0 = this.setup.pianoChorus;
+        this.pianoBody.fHslider1 = 0.36;
+        this.pianoBody.control();
+    }
+}

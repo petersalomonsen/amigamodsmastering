@@ -1,0 +1,182 @@
+// Building blocks for the Sonic Dreams synth voices (faust/synth/voices.ts).
+// Everything runs at the app's sample rate in f32, band-limited where it
+// matters, so nothing here has the Amiga's 8-bit / period-rate limits.
+//
+// Copyright (c) 2026 Peter Johan Salomonsen, all rights reserved (see LICENSE).
+
+import { SAMPLERATE } from '../../environment';
+
+export const SR: f32 = SAMPLERATE;
+export const TWO_PI: f32 = 6.283185307179586;
+
+// ProTracker's finetune-0 period table (C-1 .. B-3).
+const PERIODS: StaticArray<f32> = [
+    856, 808, 762, 720, 678, 640, 604, 570, 538, 508, 480, 453,
+    428, 404, 381, 360, 339, 320, 302, 285, 269, 254, 240, 226,
+    214, 202, 190, 180, 170, 160, 151, 143, 135, 127, 120, 113];
+
+/**
+ * Paula period -> semitones above C-2 (period 428), in exact equal temperament.
+ * Periods on the note table land exactly on their note (the table's rounding
+ * is undone), and periods in between (vibrato, portamento, finetune) are
+ * placed linearly in note space between their neighbours.
+ */
+export function periodToSemis(period: f32): f32 {
+    if (period >= 856) return -12.0 - 12.0 * Mathf.log2(period / 856.0);
+    if (period <= 113) return 23.0 + 12.0 * Mathf.log2(113.0 / period);
+    let i = 0;
+    while (i < 35 && PERIODS[i + 1] >= period) i++;
+    const a = PERIODS[i], b = PERIODS[i + 1];
+    return (<f32>i - 12.0) + (a - period) / (a - b);
+}
+
+@inline export function semisToRatio(s: f32): f32 { return Mathf.pow(2.0, s / 12.0); }
+@inline export function dbToGain(db: f32): f32 { return Mathf.pow(10.0, db / 20.0); }
+/** Per-sample multiplier that decays by 60 dB in `t60` seconds. */
+@inline export function decayCoef(t60: f32): f32 { return t60 <= 0 ? 0 : Mathf.pow(0.001, 1.0 / (t60 * SR)); }
+/** One-pole smoothing coefficient for a time constant in seconds. */
+@inline export function smoothCoef(seconds: f32): f32 { return 1.0 - Mathf.exp(-1.0 / (seconds * SR)); }
+
+/** xorshift32 white noise, -1..1. */
+export class Noise {
+    s: u32 = 0x9E3779B9;
+    constructor(seed: u32 = 0x9E3779B9) { this.s = seed == 0 ? 1 : seed; }
+    @inline next(): f32 {
+        let x = this.s;
+        x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+        this.s = x;
+        return (<f32>(<i32>x)) * (1.0 / 2147483648.0);
+    }
+}
+
+@inline function polyblep(t: f32, dt: f32): f32 {
+    if (t < dt) { const x = t / dt; return x + x - x * x - 1.0; }
+    if (t > 1.0 - dt) { const x = (t - 1.0) / dt; return x * x + x + x + 1.0; }
+    return 0.0;
+}
+
+/** Band-limited sawtooth (PolyBLEP), -1..1. */
+export class Saw {
+    phase: f32 = 0;
+    @inline next(hz: f32): f32 {
+        const dt = hz / SR;
+        const t = this.phase;
+        let y = t + t - 1.0 - polyblep(t, dt);
+        let p = t + dt;
+        if (p >= 1.0) p -= 1.0;
+        this.phase = p;
+        return y;
+    }
+}
+
+/** Band-limited pulse (two PolyBLEP saws), -1..1. */
+export class Pulse {
+    phase: f32 = 0;
+    @inline next(hz: f32, width: f32): f32 {
+        const dt = hz / SR;
+        const t = this.phase;
+        let t2 = t + width; if (t2 >= 1.0) t2 -= 1.0;
+        const y = (t + t - polyblep(t, dt)) - (t2 + t2 - polyblep(t2, dt));
+        let p = t + dt;
+        if (p >= 1.0) p -= 1.0;
+        this.phase = p;
+        return y;
+    }
+}
+
+/** Sine oscillator with a phase accumulator. */
+export class Sine {
+    phase: f32 = 0;
+    @inline next(hz: f32): f32 {
+        const y = Mathf.sin(this.phase * TWO_PI);
+        let p = this.phase + hz / SR;
+        p -= Mathf.floor(p);
+        this.phase = p;
+        return y;
+    }
+}
+
+/**
+ * Zero-delay-feedback state variable filter (Zavalishin / Simper), stable
+ * under fast modulation. Call set() when the cutoff moves, then lp()/bp()/hp().
+ */
+export class SVF {
+    ic1: f32 = 0; ic2: f32 = 0;
+    a1: f32 = 0; a2: f32 = 0; a3: f32 = 0; k: f32 = 1.4142;
+    lpOut: f32 = 0; bpOut: f32 = 0; hpOut: f32 = 0;
+
+    set(hz: f32, q: f32): void {
+        const f = Mathf.min(hz, SR * 0.45);
+        const g = Mathf.tan(3.14159265 * f / SR);
+        this.k = 1.0 / q;
+        this.a1 = 1.0 / (1.0 + g * (g + this.k));
+        this.a2 = g * this.a1;
+        this.a3 = g * this.a2;
+    }
+    @inline process(x: f32): void {
+        const v3 = x - this.ic2;
+        const v1 = this.a1 * this.ic1 + this.a2 * v3;
+        const v2 = this.ic2 + this.a2 * this.ic1 + this.a3 * v3;
+        this.ic1 = v1 + v1 - this.ic1;
+        this.ic2 = v2 + v2 - this.ic2;
+        this.lpOut = v2;
+        this.bpOut = v1;
+        this.hpOut = x - this.k * v1 - v2;
+    }
+    @inline lp(x: f32): f32 { this.process(x); return this.lpOut; }
+    @inline bp(x: f32): f32 { this.process(x); return this.bpOut; }
+    @inline hp(x: f32): f32 { this.process(x); return this.hpOut; }
+    reset(): void { this.ic1 = 0; this.ic2 = 0; }
+}
+
+/** One-pole low-pass / smoother. */
+export class OnePole {
+    y: f32 = 0;
+    a: f32 = 1;
+    setHz(hz: f32): void { this.a = 1.0 - Mathf.exp(-TWO_PI * hz / SR); }
+    @inline next(x: f32): f32 { this.y += this.a * (x - this.y); return this.y; }
+}
+
+/**
+ * A damped resonance (two-pole), excited by an impulse or a signal:
+ * a drum mode or a body formant.
+ */
+export class Mode {
+    y1: f32 = 0; y2: f32 = 0;
+    b1: f32 = 0; b2: f32 = 0;
+    set(hz: f32, t60: f32): void {
+        const r = decayCoef(t60);
+        this.b1 = 2.0 * r * Mathf.cos(TWO_PI * hz / SR);
+        this.b2 = -r * r;
+    }
+    @inline next(x: f32): f32 {
+        const y = x + this.b1 * this.y1 + this.b2 * this.y2;
+        this.y2 = this.y1; this.y1 = y;
+        return y;
+    }
+    reset(): void { this.y1 = 0; this.y2 = 0; }
+}
+
+/** RBJ peaking EQ (a bell). */
+export class Peak {
+    b0: f32 = 1; b1: f32 = 0; b2: f32 = 0; a1: f32 = 0; a2: f32 = 0;
+    x1: f32 = 0; x2: f32 = 0; y1: f32 = 0; y2: f32 = 0;
+    set(hz: f32, q: f32, gainDb: f32): void {
+        const A: f32 = Mathf.pow(10.0, gainDb / 40.0);
+        const w: f32 = TWO_PI * Mathf.min(hz, SR * 0.45) / SR;
+        const alpha: f32 = Mathf.sin(w) / (2.0 * q);
+        const c: f32 = Mathf.cos(w);
+        const a0: f32 = 1.0 + alpha / A;
+        this.b0 = (1.0 + alpha * A) / a0;
+        this.b1 = -2.0 * c / a0;
+        this.b2 = (1.0 - alpha * A) / a0;
+        this.a1 = -2.0 * c / a0;
+        this.a2 = (1.0 - alpha / A) / a0;
+    }
+    @inline next(x: f32): f32 {
+        const y = this.b0 * x + this.b1 * this.x1 + this.b2 * this.x2 - this.a1 * this.y1 - this.a2 * this.y2;
+        this.x2 = this.x1; this.x1 = x; this.y2 = this.y1; this.y1 = y;
+        return y;
+    }
+    reset(): void { this.x1 = 0; this.x2 = 0; this.y1 = 0; this.y2 = 0; }
+}
