@@ -42,6 +42,21 @@ export function initializeMidiSynth(): void {
 
     // the string pads: bowed waveguide strings (true) or detuned saws (false)
     setup.stringsBowed = true;
+    setup.bowDetuneCents = 4.0;         // between the two players on each chord note: wider = fatter
+    setup.bowVibratoCents = 9.0;
+    setup.bowVibratoHz = 5.2;
+    setup.bowPressure = 0.35;           // bow force: higher = grittier, denser (scratchy above ~0.5)
+    setup.bowPressureFromVolume = 0.6;  // how much the volume swells press the bow harder
+    setup.bowPosition = 0.127;          // lower = darker and rounder, higher = thinner and brighter
+
+    // the korg synth: a stack of detuned saws plus a saw an octave up, through a low-pass
+    setup.synthSaws = 5;                // saws in the stack, 1..7
+    setup.synthDetuneCents = 7.0;       // detune of the outermost saws (inner ones less): 12-20 = supersaw
+    setup.synthSpread = 0.7;            // 0 = all in the middle, 1 = outer saws hard left/right
+    setup.synthCutoff = 11.0;           // filter opening, x the note's pitch
+    setup.synthResonance = 0.9;
+    setup.synthLfoHz = 0.6;             // slow filter sweep
+    setup.synthLfoDepth = 0.35;
 
     // the pitch tracker note C-2 plays, measured on each sample and put on A = 440 Hz
     setup.refHz[PATCH_PIANO] = 130.81;        // C3
