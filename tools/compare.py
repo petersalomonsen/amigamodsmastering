@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Compare the instrument test rendered on samples and on synth voices, hit by hit:
 level (RMS over the note), octave-band spectrum and the envelope in 50 ms steps.
-usage: python tools/compare.py renders/test-samples.wav renders/test-synth.wav   (needs numpy, scipy)"""
+usage: python tools/compare.py renders/test-samples.wav renders/test-synth.wav [--scan] [--window 0.6] [hit numbers]
+(needs numpy, scipy)"""
 import sys, numpy as np, scipy.io.wavfile as w
 NAMES = ['piano C-2', 'kick', 'str maj', 'str min', 'synth C-2', 'hihat', 'boogie', 'snare', 'rev snare',
          'synth hi C-2', 'piano C-1', 'piano C-3', 'synth C-1', 'synth C-3', 'synth hi C-3', 'str maj G-1']
@@ -18,6 +19,8 @@ if sys.argv[3:4] == ['--scan']:   # tools/instrument-test.mjs --scan: 36 notes, 
 step = rows * 6 * (int(1773447 / 125) + 1) / 709379   # 24 rows of 6 ticks at 125 BPM
 dur = step - 2 * 6 * (int(1773447 / 125) + 1) / 709379
 bands = [31, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
+if '--window' in sys.argv:   # --window <s>: measure the level over the first s seconds of each hit only
+    k = sys.argv.index('--window'); dur = min(dur, float(sys.argv[k + 1])); del sys.argv[k:k + 2]
 only = sys.argv[3:] and [int(i) for i in sys.argv[3:]]
 for i, name in enumerate(NAMES):
     if only and i not in only: continue

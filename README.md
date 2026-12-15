@@ -45,11 +45,20 @@ Notes on the approach:
 - **Levels** are matched to the samples instrument by instrument, so the module's
   balance and dynamics are kept. Over the whole song, 90 % of 2-second windows are
   within 1 dB of the sample version.
+- **The piano's decay** follows a real piano's, not the sample's (which held its
+  level with a sustain loop): a fast first stage (about -10 dB in the first second)
+  then a slow aftersound, sooner on higher keys (about 2 dB/s at C2, 4 dB/s at C3),
+  and the high partials die first, so a held note grows darker. The last is a
+  one-pole loss filter in the string loop (`hf_loss`, added to `faust/mpiano.dsp`;
+  0 is the original string). A note cut by the next one on its channel is damped
+  in 0.3 s. Settings: `pianoSustainDb`, `pianoPromptDb`, `pianoHfLoss` and the
+  others in `SynthSetup`.
 - **The piano's hammer** is excited by noise. Its first few samples decide how hard
   it strikes, which made the same key vary by up to 9 dB. The noise now restarts
   from the same state at every strike, because the tracker's volume is the
   dynamics here. The waveguide's level still differs from key to key, so each of
-  the 36 keys is matched to the sample (`PIANO_KEY_DB` in `faust/synth/voices.ts`).
+  the 36 keys is matched to the sample over its strike, the first 0.6 s
+  (`PIANO_KEY_DB` in `faust/synth/voices.ts`).
 - A sample number without a patch still plays the original sample through Paula.
 
 ## The mix
@@ -93,7 +102,7 @@ note, ringing on into the reverb. `song-original.js` keeps the module as written
 | `tracks/sonic-dreams/synth.ts` | sample → instrument, tuning, levels, positions, room, master |
 | `faust/synth/voices.ts` | the synth voices, `SynthChannel` (connects them to the replayer) and the `Mixer` (buses, echo, reverb) |
 | `faust/synth/dsp.ts` | building blocks: PolyBLEP saw and pulse, ZDF state-variable filter, modes, bell EQ, period → pitch, Hermite delay line, ensemble chorus, ping-pong echo |
-| `faust/mpiano.dsp`, `faust/monster.lib`, `faust/mpiano.ts` | the waveguide piano (from the Marble Madness remake; `.ts` transpiled from the `.dsp`) |
+| `faust/mpiano.dsp`, `faust/monster.lib`, `faust/mpiano.ts` | the waveguide piano (from the Marble Madness remake, plus `hf_loss`). After editing the `.dsp`: `node ../javascriptmusic/tools/faust2as/faust2asc.js faust/mpiano.dsp --name Mpiano --for-editor --out faust/mpiano.ts`, then check the control field numbers `PianoVoice.start` uses (they are numbered alphabetically) |
 | `faust/protracker/engine.ts` | the replayer and Paula emulation (pt2-clone port, from *The Lost Amiga Tunes*), now also exposing period, volume and note triggers per voice |
 | `faust/amigaroom.*` | Zita reverb: the synth mix's reverb send, and the room on the sample version |
 | `faust/amigastereo.*`, `faust/amigaair.*` | stereo width and exciter, used on the sample version |
@@ -117,7 +126,8 @@ node tools/remove-echoes.mjs sonic-dreams --sample 01
 node tools/instrument-test.mjs                           # or --scan 01 for all 36 notes of sample 01
 node tools/render.mjs instrument-test renders/test-samples.wav --synth tracks/instrument-test/samples.ts
 node tools/render.mjs instrument-test renders/test-synth.wav
-python tools/compare.py renders/test-samples.wav renders/test-synth.wav   # --scan after a scan
+python tools/compare.py renders/test-samples.wav renders/test-synth.wav   # --scan after a scan, --window 0.6
+node tools/instrument-test.mjs --scan 01 --notes C-1,C-2,C-3 --rows 64     # long notes, to look at the decay
 ```
 
 Everything renders at 44.1 kHz (the app's headless build has `SAMPLERATE = 44100`).

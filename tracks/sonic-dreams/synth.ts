@@ -65,7 +65,7 @@ export function initializeMidiSynth(): void {
     setup.gain[PATCH_REVSNARE] = 1.95;
 
     // how long a note takes to fade when the channel plays the next one
-    setup.release[PATCH_PIANO] = 0.5;
+    setup.release[PATCH_PIANO] = 0.3;   // a damper: the tracker cuts the note when the channel plays the next
     setup.release[PATCH_STRINGS_MAJ] = 0.25;
     setup.release[PATCH_STRINGS_MIN] = 0.25;
     setup.release[PATCH_SYNTH] = 0.08;

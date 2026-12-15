@@ -24,6 +24,11 @@ dispScale  = hslider("dispersion", 1, 0.02, 2.56, 0.6);   // string inharmonicit
 // 1 damping, 2 dispersion) is untouched and these land on CC 3 and CC 4.
 chorusAmt  = hslider("chorus_amount", 0.24, 0, 1, 0.01);   // chorus dry/wet: 0 = bypass, default = slight width
 chorusRate = hslider("chorus_rate", 0.36, 0.02, 2.56, 0.02); // chorus LFO speed in Hz: low = slow drift
+// Sonic Dreams: frequency-dependent string loss, so high partials die sooner
+// than low ones and a held note grows darker, as on a real piano. 0 = the
+// original string; 1 = about 10 dB/s more loss at 2 kHz than at the fundamental
+// (rising with the square of the frequency, the same per second on every key).
+hfLoss     = hslider("hf_loss", 0, 0, 4, 0.01);
 
 env = adsr(0.001, 1.0, 1.0, 3.0, gate);
 ptrig = preroll > preroll';
@@ -53,21 +58,32 @@ with {
     a1 = (1 - D) / (1 + D);
     pd(a) = atan(sin(wT) / (a + cos(wT))) / wT;
 };
-pianostringS(trig, stopped, f, env, damping, ds, hammerOut) = loop ~ delayline(rst, len) : (!, _)
+// One-pole low-pass y = (1 - p) x + p y' as the string's loss filter: its pole
+// for `h` (hf_loss) at fundamental f, its phase delay in samples and magnitude.
+// p / (1 - p)^2 = q sets the loss: about 4.34 q w^2 dB per pass, f passes a
+// second, so q ~ 1 / f gives the same loss per second at a frequency on any key.
+lossPole(f, h) = ba.if(q > 0.000001, ((2 * q + 1) - sqrt(4 * q + 1)) / (2 * max(q, 0.000001)), 0)
+with { q = h * 0.218 * 130.81 / f; };
+op1(p, x) = y ~ _ with { y(prev) = (1 - p) * x + p * prev; };
+op1Phase(p, f) = atan2(p * sin(w), 1 - p * cos(w)) / w with { w = 2 * ma.PI * f / SR; };
+op1Mag(p, f) = (1 - p) / sqrt(1 - 2 * p * cos(w) + p * p) with { w = 2 * ma.PI * f / SR; };
+
+pianostringS(trig, stopped, f, env, damping, ds, hl, hammerOut) = loop ~ delayline(rst, len) : (!, _)
 with {
     held = ba.sAndH(trig, f);
     rst = trig & ((f != held') | stopped);
     df = ba.sAndH(rst, dispersionS(f, ds));
-    len = ba.sAndH(rst, SR / f - lpPhase(18000, f) - df * 5);
-    fb = ba.sAndH(rst, pow(0.20 / lpMag(18000, f), 1.01 / f));
+    lp = ba.sAndH(rst, lossPole(f, hl));
+    len = ba.sAndH(rst, SR / f - lpPhase(18000, f) - df * 5 - op1Phase(lossPole(f, hl), f));
+    fb = ba.sAndH(rst, pow(0.20 / lpMag(18000, f), 1.01 / f) / op1Mag(lossPole(f, hl), f));
     loop(read) = w, s
     with {
-        s = hammerOut + lpf(rst, 18000, read) : aps(5, rst, apc(df)) : *(env);
+        s = hammerOut + lpf(rst, 18000, read) : op1(lp) : aps(5, rst, apc(df)) : *(env);
         w = s * damped(fb, damping);
     };
 };
 
-side(i) = pianostringS(strig, stopped, freq, env, damping, dispScale, hammerIn)
+side(i) = pianostringS(strig, stopped, freq, env, damping, dispScale, hfLoss, hammerIn)
 with {
     h = hammer(ptrig, gain * hammerTone, freq, noises(2, i));
     // one sample late: the gate-closed frame before the note already ran the

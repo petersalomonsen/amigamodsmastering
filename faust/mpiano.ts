@@ -76,15 +76,13 @@ function _copysign(a: f64, b: f64): f64 {
 export class MpianoDsp {
     fSampleRate: i32;
     fVec7: StaticArray<f32> = new StaticArray<f32>(2);
-    fVec134: StaticArray<f32> = new StaticArray<f32>(2);
-    fVec22828: StaticArray<f32> = new StaticArray<f32>(2);
-    fVec22861: StaticArray<f32> = new StaticArray<f32>(2);
-    fVec23851: StaticArray<f32> = new StaticArray<f32>(2);
-    fVec23884: StaticArray<f32> = new StaticArray<f32>(2);
-    fVec24900: StaticArray<f32> = new StaticArray<f32>(2);
-    fVec24924: StaticArray<f32> = new StaticArray<f32>(2);
-    fVec25008: StaticArray<f32> = new StaticArray<f32>(2);
-    fVec25031: StaticArray<f32> = new StaticArray<f32>(2);
+    fVec157: StaticArray<f32> = new StaticArray<f32>(2);
+    fVec23115: StaticArray<f32> = new StaticArray<f32>(2);
+    fVec23148: StaticArray<f32> = new StaticArray<f32>(2);
+    fVec24144: StaticArray<f32> = new StaticArray<f32>(2);
+    fVec24177: StaticArray<f32> = new StaticArray<f32>(2);
+    fVec25199: StaticArray<f32> = new StaticArray<f32>(2);
+    fVec25313: StaticArray<f32> = new StaticArray<f32>(2);
     fButton4: f32;
     fSlow0: f32;
     fButton0: f32;
@@ -103,7 +101,7 @@ export class MpianoDsp {
     iConst0: i32;
     fConst10: f32;
     fConst11: f32;
-    fHslider6: f32;
+    fHslider7: f32;
     fSlow4: f32;
     fConst12: f32;
     fHslider2: f32;
@@ -125,36 +123,40 @@ export class MpianoDsp {
     fConst20: f32;
     fSlow13: f32;
     fSlow14: f32;
-    fHslider5: f32;
+    fHslider6: f32;
     fSlow15: f32;
     fSlow16: f32;
     fSlow17: f32;
     fSlow18: f32;
     fSlow19: f32;
     fSlow20: f32;
-    fConst22: f32;
-    fConst23: f32;
+    fHslider5: f32;
     fSlow21: f32;
     fSlow22: f32;
-    fConst24: f32;
     fSlow23: f32;
+    fConst22: f32;
+    fConst23: f32;
     fSlow24: f32;
     fSlow25: f32;
+    fConst24: f32;
     fSlow26: f32;
-    fConst26: f32;
     fSlow27: f32;
-    fConst27: f32;
     fSlow28: f32;
     fSlow29: f32;
+    fConst26: f32;
     fSlow30: f32;
+    fConst27: f32;
     fSlow31: f32;
-    fConst28: f32;
     fSlow32: f32;
     fSlow33: f32;
     fSlow34: f32;
+    fConst28: f32;
     fSlow35: f32;
-    fConst29: f32;
     fSlow36: f32;
+    fSlow37: f32;
+    fSlow38: f32;
+    fConst29: f32;
+    fSlow39: f32;
     fRec0: StaticArray<f32> = new StaticArray<f32>(16384);
     fRec0_1: StaticArray<f32> = new StaticArray<f32>(2);
     fIOTA: i32;
@@ -355,9 +357,9 @@ export class MpianoDsp {
     fRec172: f32;
     fRec173: f32;
     fRec174: f32;
-    iRec175: i32;
+    fRec175: f32;
     fRec176: f32;
-    fRec177: f32;
+    iRec177: i32;
     fRec178: f32;
     fRec179: f32;
     fRec180: f32;
@@ -369,6 +371,9 @@ export class MpianoDsp {
     fRec186: f32;
     fRec187: f32;
     fRec188: f32;
+    fRec189: f32;
+    fRec190: f32;
+    fRec191: f32;
 
     getSampleRate(): i32 {
         return this.fSampleRate;
@@ -389,6 +394,7 @@ export class MpianoDsp {
         // ui slider gain
         // ui button gate
         // ui slider hammer_tone
+        // ui slider hf_loss
         // ui button preroll
         // ui closebox
     }
@@ -398,151 +404,146 @@ export class MpianoDsp {
         this.fButton4 = 0.0;
         this.fButton0 = 0.0;
         this.fHslider1 = 261.6300048828125;
-        this.fHslider6 = 1.0;
+        this.fHslider7 = 1.0;
         this.fHslider2 = 0.800000011920929;
         this.fHslider3 = 1.0;
-        this.fHslider5 = 1.0;
+        this.fHslider6 = 1.0;
+        this.fHslider5 = 0.0;
     }
     instanceClear(): void {
         for (let lDelay0: i32 = 0; lDelay0 < <i32>(2); lDelay0 = lDelay0 + 1) {
             unchecked(this.fVec7[lDelay0] = 0.0);
         }
         for (let lDelay1: i32 = 0; lDelay1 < <i32>(2); lDelay1 = lDelay1 + 1) {
-            unchecked(this.fVec134[lDelay1] = 0.0);
+            unchecked(this.fVec157[lDelay1] = 0.0);
         }
         for (let lDelay2: i32 = 0; lDelay2 < <i32>(2); lDelay2 = lDelay2 + 1) {
-            unchecked(this.fVec22828[lDelay2] = 0.0);
+            unchecked(this.fVec23115[lDelay2] = 0.0);
         }
         for (let lDelay3: i32 = 0; lDelay3 < <i32>(2); lDelay3 = lDelay3 + 1) {
-            unchecked(this.fVec22861[lDelay3] = 0.0);
+            unchecked(this.fVec23148[lDelay3] = 0.0);
         }
         for (let lDelay4: i32 = 0; lDelay4 < <i32>(2); lDelay4 = lDelay4 + 1) {
-            unchecked(this.fVec23851[lDelay4] = 0.0);
+            unchecked(this.fVec24144[lDelay4] = 0.0);
         }
         for (let lDelay5: i32 = 0; lDelay5 < <i32>(2); lDelay5 = lDelay5 + 1) {
-            unchecked(this.fVec23884[lDelay5] = 0.0);
+            unchecked(this.fVec24177[lDelay5] = 0.0);
         }
         for (let lDelay6: i32 = 0; lDelay6 < <i32>(2); lDelay6 = lDelay6 + 1) {
-            unchecked(this.fVec24900[lDelay6] = 0.0);
+            unchecked(this.fVec25199[lDelay6] = 0.0);
         }
         for (let lDelay7: i32 = 0; lDelay7 < <i32>(2); lDelay7 = lDelay7 + 1) {
-            unchecked(this.fVec24924[lDelay7] = 0.0);
+            unchecked(this.fVec25313[lDelay7] = 0.0);
         }
-        for (let lDelay8: i32 = 0; lDelay8 < <i32>(2); lDelay8 = lDelay8 + 1) {
-            unchecked(this.fVec25008[lDelay8] = 0.0);
+        for (let lRec8: i32 = 0; lRec8 < <i32>(16384); lRec8 = lRec8 + 1) {
+            unchecked(this.fRec0[lRec8] = 0.0);
         }
-        for (let lDelay9: i32 = 0; lDelay9 < <i32>(2); lDelay9 = lDelay9 + 1) {
-            unchecked(this.fVec25031[lDelay9] = 0.0);
-        }
-        for (let lRec10: i32 = 0; lRec10 < <i32>(16384); lRec10 = lRec10 + 1) {
-            unchecked(this.fRec0[lRec10] = 0.0);
-        }
-        for (let lRec11: i32 = 0; lRec11 < <i32>(2); lRec11 = lRec11 + 1) {
-            unchecked(this.fRec0_1[lRec11] = 0.0);
+        for (let lRec9: i32 = 0; lRec9 < <i32>(2); lRec9 = lRec9 + 1) {
+            unchecked(this.fRec0_1[lRec9] = 0.0);
         }
         this.fIOTA = <i32>(0);
         this.fRec1 = 0.0;
-        for (let lRec12: i32 = 0; lRec12 < <i32>(2); lRec12 = lRec12 + 1) {
-            unchecked(this.iRec2[lRec12] = <i32>(0));
+        for (let lRec10: i32 = 0; lRec10 < <i32>(2); lRec10 = lRec10 + 1) {
+            unchecked(this.iRec2[lRec10] = <i32>(0));
+        }
+        for (let lRec11: i32 = 0; lRec11 < <i32>(2); lRec11 = lRec11 + 1) {
+            unchecked(this.fRec2_1[lRec11] = 0.0);
+        }
+        for (let lRec12: i32 = 0; lRec12 < <i32>(512); lRec12 = lRec12 + 1) {
+            unchecked(this.fRec3[lRec12] = 0.0);
         }
         for (let lRec13: i32 = 0; lRec13 < <i32>(2); lRec13 = lRec13 + 1) {
-            unchecked(this.fRec2_1[lRec13] = 0.0);
+            unchecked(this.fRec3_1[lRec13] = 0.0);
         }
-        for (let lRec14: i32 = 0; lRec14 < <i32>(512); lRec14 = lRec14 + 1) {
-            unchecked(this.fRec3[lRec14] = 0.0);
+        for (let lRec14: i32 = 0; lRec14 < <i32>(2); lRec14 = lRec14 + 1) {
+            unchecked(this.fRec4[lRec14] = 0.0);
         }
         for (let lRec15: i32 = 0; lRec15 < <i32>(2); lRec15 = lRec15 + 1) {
-            unchecked(this.fRec3_1[lRec15] = 0.0);
+            unchecked(this.fRec4_1[lRec15] = 0.0);
         }
         for (let lRec16: i32 = 0; lRec16 < <i32>(2); lRec16 = lRec16 + 1) {
-            unchecked(this.fRec4[lRec16] = 0.0);
+            unchecked(this.fRec4_2[lRec16] = 0.0);
         }
         for (let lRec17: i32 = 0; lRec17 < <i32>(2); lRec17 = lRec17 + 1) {
-            unchecked(this.fRec4_1[lRec17] = 0.0);
+            unchecked(this.fRec4_3[lRec17] = 0.0);
         }
         for (let lRec18: i32 = 0; lRec18 < <i32>(2); lRec18 = lRec18 + 1) {
-            unchecked(this.fRec4_2[lRec18] = 0.0);
+            unchecked(this.fRec5[lRec18] = 0.0);
         }
         for (let lRec19: i32 = 0; lRec19 < <i32>(2); lRec19 = lRec19 + 1) {
-            unchecked(this.fRec4_3[lRec19] = 0.0);
+            unchecked(this.fRec5_1[lRec19] = 0.0);
         }
         for (let lRec20: i32 = 0; lRec20 < <i32>(2); lRec20 = lRec20 + 1) {
-            unchecked(this.fRec5[lRec20] = 0.0);
+            unchecked(this.fRec5_2[lRec20] = 0.0);
         }
         for (let lRec21: i32 = 0; lRec21 < <i32>(2); lRec21 = lRec21 + 1) {
-            unchecked(this.fRec5_1[lRec21] = 0.0);
+            unchecked(this.fRec5_3[lRec21] = 0.0);
         }
         for (let lRec22: i32 = 0; lRec22 < <i32>(2); lRec22 = lRec22 + 1) {
-            unchecked(this.fRec5_2[lRec22] = 0.0);
+            unchecked(this.fRec6[lRec22] = 0.0);
         }
         for (let lRec23: i32 = 0; lRec23 < <i32>(2); lRec23 = lRec23 + 1) {
-            unchecked(this.fRec5_3[lRec23] = 0.0);
+            unchecked(this.fRec6_1[lRec23] = 0.0);
         }
         for (let lRec24: i32 = 0; lRec24 < <i32>(2); lRec24 = lRec24 + 1) {
-            unchecked(this.fRec6[lRec24] = 0.0);
+            unchecked(this.fRec6_2[lRec24] = 0.0);
         }
         for (let lRec25: i32 = 0; lRec25 < <i32>(2); lRec25 = lRec25 + 1) {
-            unchecked(this.fRec6_1[lRec25] = 0.0);
+            unchecked(this.fRec6_3[lRec25] = 0.0);
         }
-        for (let lRec26: i32 = 0; lRec26 < <i32>(2); lRec26 = lRec26 + 1) {
-            unchecked(this.fRec6_2[lRec26] = 0.0);
+        for (let lRec26: i32 = 0; lRec26 < <i32>(16384); lRec26 = lRec26 + 1) {
+            unchecked(this.fRec7[lRec26] = 0.0);
         }
         for (let lRec27: i32 = 0; lRec27 < <i32>(2); lRec27 = lRec27 + 1) {
-            unchecked(this.fRec6_3[lRec27] = 0.0);
+            unchecked(this.fRec7_1[lRec27] = 0.0);
         }
-        for (let lRec28: i32 = 0; lRec28 < <i32>(16384); lRec28 = lRec28 + 1) {
-            unchecked(this.fRec7[lRec28] = 0.0);
+        for (let lRec28: i32 = 0; lRec28 < <i32>(512); lRec28 = lRec28 + 1) {
+            unchecked(this.fRec8[lRec28] = 0.0);
         }
         for (let lRec29: i32 = 0; lRec29 < <i32>(2); lRec29 = lRec29 + 1) {
-            unchecked(this.fRec7_1[lRec29] = 0.0);
+            unchecked(this.fRec8_1[lRec29] = 0.0);
         }
-        for (let lRec30: i32 = 0; lRec30 < <i32>(512); lRec30 = lRec30 + 1) {
-            unchecked(this.fRec8[lRec30] = 0.0);
+        for (let lRec30: i32 = 0; lRec30 < <i32>(2); lRec30 = lRec30 + 1) {
+            unchecked(this.fRec9[lRec30] = 0.0);
         }
         for (let lRec31: i32 = 0; lRec31 < <i32>(2); lRec31 = lRec31 + 1) {
-            unchecked(this.fRec8_1[lRec31] = 0.0);
+            unchecked(this.fRec9_1[lRec31] = 0.0);
         }
         for (let lRec32: i32 = 0; lRec32 < <i32>(2); lRec32 = lRec32 + 1) {
-            unchecked(this.fRec9[lRec32] = 0.0);
+            unchecked(this.fRec9_2[lRec32] = 0.0);
         }
         for (let lRec33: i32 = 0; lRec33 < <i32>(2); lRec33 = lRec33 + 1) {
-            unchecked(this.fRec9_1[lRec33] = 0.0);
+            unchecked(this.fRec9_3[lRec33] = 0.0);
         }
         for (let lRec34: i32 = 0; lRec34 < <i32>(2); lRec34 = lRec34 + 1) {
-            unchecked(this.fRec9_2[lRec34] = 0.0);
+            unchecked(this.fRec10[lRec34] = 0.0);
         }
         for (let lRec35: i32 = 0; lRec35 < <i32>(2); lRec35 = lRec35 + 1) {
-            unchecked(this.fRec9_3[lRec35] = 0.0);
+            unchecked(this.fRec10_1[lRec35] = 0.0);
         }
         for (let lRec36: i32 = 0; lRec36 < <i32>(2); lRec36 = lRec36 + 1) {
-            unchecked(this.fRec10[lRec36] = 0.0);
+            unchecked(this.fRec10_2[lRec36] = 0.0);
         }
         for (let lRec37: i32 = 0; lRec37 < <i32>(2); lRec37 = lRec37 + 1) {
-            unchecked(this.fRec10_1[lRec37] = 0.0);
+            unchecked(this.fRec10_3[lRec37] = 0.0);
         }
         for (let lRec38: i32 = 0; lRec38 < <i32>(2); lRec38 = lRec38 + 1) {
-            unchecked(this.fRec10_2[lRec38] = 0.0);
+            unchecked(this.fRec11[lRec38] = 0.0);
         }
         for (let lRec39: i32 = 0; lRec39 < <i32>(2); lRec39 = lRec39 + 1) {
-            unchecked(this.fRec10_3[lRec39] = 0.0);
+            unchecked(this.fRec11_1[lRec39] = 0.0);
         }
         for (let lRec40: i32 = 0; lRec40 < <i32>(2); lRec40 = lRec40 + 1) {
-            unchecked(this.fRec11[lRec40] = 0.0);
+            unchecked(this.fRec11_2[lRec40] = 0.0);
         }
         for (let lRec41: i32 = 0; lRec41 < <i32>(2); lRec41 = lRec41 + 1) {
-            unchecked(this.fRec11_1[lRec41] = 0.0);
+            unchecked(this.fRec11_3[lRec41] = 0.0);
         }
         for (let lRec42: i32 = 0; lRec42 < <i32>(2); lRec42 = lRec42 + 1) {
-            unchecked(this.fRec11_2[lRec42] = 0.0);
+            unchecked(this.iRec12[lRec42] = <i32>(0));
         }
         for (let lRec43: i32 = 0; lRec43 < <i32>(2); lRec43 = lRec43 + 1) {
-            unchecked(this.fRec11_3[lRec43] = 0.0);
-        }
-        for (let lRec44: i32 = 0; lRec44 < <i32>(2); lRec44 = lRec44 + 1) {
-            unchecked(this.iRec12[lRec44] = <i32>(0));
-        }
-        for (let lRec45: i32 = 0; lRec45 < <i32>(2); lRec45 = lRec45 + 1) {
-            unchecked(this.iRec12_1[lRec45] = <i32>(0));
+            unchecked(this.iRec12_1[lRec43] = <i32>(0));
         }
         this.fRec13 = 0.0;
         this.fRec14 = 0.0;
@@ -706,9 +707,9 @@ export class MpianoDsp {
         this.fRec172 = 0.0;
         this.fRec173 = 0.0;
         this.fRec174 = 0.0;
-        this.iRec175 = <i32>(0);
+        this.fRec175 = 0.0;
         this.fRec176 = 0.0;
-        this.fRec177 = 0.0;
+        this.iRec177 = <i32>(0);
         this.fRec178 = 0.0;
         this.fRec179 = 0.0;
         this.fRec180 = 0.0;
@@ -720,6 +721,9 @@ export class MpianoDsp {
         this.fRec186 = 0.0;
         this.fRec187 = 0.0;
         this.fRec188 = 0.0;
+        this.fRec189 = 0.0;
+        this.fRec190 = 0.0;
+        this.fRec191 = 0.0;
     }
     instanceConstants(sample_rate: i32): void {
         this.fSampleRate = sample_rate;
@@ -770,7 +774,7 @@ export class MpianoDsp {
         this.fSlow1 = <f32>(this.fButton0);
         this.fSlow2 = <f32>(this.fHslider1);
         this.fSlow3 = (0.6931471824645996 / Mathf.log(this.fSlow2));
-        this.fSlow4 = Mathf.pow(100.0, (<f32>(this.fHslider6) + -1.0));
+        this.fSlow4 = Mathf.pow(100.0, (<f32>(this.fHslider7) + -1.0));
         this.fSlow5 = (this.fConst12 * min<f32>(((<f32>(this.fHslider2) * <f32>(this.fHslider3)) * (Mathf.pow(this.fSlow2, 0.800000011920929) + 2500.0)), this.fConst13));
         this.fSlow6 = Mathf.cos(this.fSlow5);
         this.fSlow7 = (0.7071067690849304 * Mathf.sin(this.fSlow5));
@@ -781,28 +785,31 @@ export class MpianoDsp {
         this.fSlow12 = ((1.0 - this.fSlow7) / this.fSlow8);
         this.fSlow13 = (this.fConst12 * this.fSlow2);
         this.fSlow14 = Mathf.sin(this.fSlow13);
-        this.fSlow15 = Mathf.log(max<f32>((0.000029999999242136255 * <f32>(this.fHslider5)), 0.0000009999999974752427));
+        this.fSlow15 = Mathf.log(max<f32>((0.000029999999242136255 * <f32>(this.fHslider6)), 0.0000009999999974752427));
         this.fSlow16 = Mathf.exp((Mathf.exp(((0.08087892085313797 * this.fSlow15) + 1.9567221403121948)) - (17.312339782714844 * (Mathf.log((0.03852593153715134 * this.fSlow2)) * Mathf.exp((-1.0 * ((this.fSlow15 * ((0.0017900000093504786 * this.fSlow15) + 0.02329999953508377)) + 2.930000066757202)))))));
         this.fSlow17 = (1.0 - this.fSlow16);
         this.fSlow18 = (this.fSlow16 + 1.0);
         this.fSlow19 = Mathf.cos(this.fSlow13);
         this.fSlow20 = (this.fConst20 * ((Mathf.atan((this.fSlow14 / ((this.fSlow17 / this.fSlow18) + this.fSlow19))) - Mathf.atan((this.fSlow14 / (this.fSlow19 + (this.fSlow18 / this.fSlow17))))) / this.fSlow2));
-        this.fSlow21 = (-1.0 * this.fSlow13);
-        this.fSlow22 = Mathf.sin(this.fSlow21);
-        this.fSlow23 = (-1.0 * (this.fConst24 * this.fSlow2));
-        this.fSlow24 = Mathf.sin(this.fSlow23);
-        this.fSlow25 = (this.fSlow22 + (0.5 * this.fSlow24));
-        this.fSlow26 = Mathf.cos(this.fSlow23);
-        this.fSlow27 = Mathf.cos(this.fSlow21);
-        this.fSlow28 = ((((this.fSlow26 * this.fConst26) - ((2.0 * this.fSlow27) * this.fConst22)) / this.fConst27) + 1.0);
-        this.fSlow29 = (this.fSlow27 + (0.5 * (this.fSlow26 + 1.0)));
-        this.fSlow30 = ((this.fSlow24 * this.fConst26) - ((2.0 * this.fSlow22) * this.fConst22));
-        this.fSlow31 = ((this.fSlow25 * this.fSlow28) - ((this.fSlow29 * this.fSlow30) / this.fConst27));
-        this.fSlow32 = (Mathf.pow(this.fSlow28, 2.0) + (Mathf.pow(this.fSlow30, 2.0) / this.fConst28));
-        this.fSlow33 = (this.fConst27 * this.fSlow32);
-        this.fSlow34 = ((this.fSlow28 * this.fSlow29) + (this.fSlow25 * (this.fSlow30 / this.fConst27)));
-        this.fSlow35 = ((this.fConst0 / this.fSlow2) * ((0.15915493667125702 * Mathf.atan2(((this.fConst23 * this.fSlow31) / this.fSlow33), ((this.fConst23 * this.fSlow34) / this.fSlow33))) + 1.0));
-        this.fSlow36 = Mathf.pow((0.20000000298023224 / Mathf.sqrt(((this.fConst29 * (Mathf.pow(this.fSlow34, 2.0) + Mathf.pow(this.fSlow31, 2.0))) / (this.fConst28 * Mathf.pow(this.fSlow32, 2.0))))), (1.0099999904632568 / this.fSlow2));
+        this.fSlow21 = (<f32>(this.fHslider5) / this.fSlow2);
+        this.fSlow22 = (28.51658058166504 * this.fSlow21);
+        this.fSlow23 = ((this.fSlow22 > 0.0000009999999974752427) ? (0.5 * (((57.03316116333008 * this.fSlow21) + (1.0 - Mathf.sqrt(((114.06632232666016 * this.fSlow21) + 1.0)))) / max<f32>(this.fSlow22, 0.0000009999999974752427))) : 0.0);
+        this.fSlow24 = (-1.0 * this.fSlow13);
+        this.fSlow25 = Mathf.sin(this.fSlow24);
+        this.fSlow26 = (-1.0 * (this.fConst24 * this.fSlow2));
+        this.fSlow27 = Mathf.sin(this.fSlow26);
+        this.fSlow28 = (this.fSlow25 + (0.5 * this.fSlow27));
+        this.fSlow29 = Mathf.cos(this.fSlow26);
+        this.fSlow30 = Mathf.cos(this.fSlow24);
+        this.fSlow31 = ((((this.fSlow29 * this.fConst26) - ((2.0 * this.fSlow30) * this.fConst22)) / this.fConst27) + 1.0);
+        this.fSlow32 = (this.fSlow30 + (0.5 * (this.fSlow29 + 1.0)));
+        this.fSlow33 = ((this.fSlow27 * this.fConst26) - ((2.0 * this.fSlow25) * this.fConst22));
+        this.fSlow34 = ((this.fSlow28 * this.fSlow31) - ((this.fSlow32 * this.fSlow33) / this.fConst27));
+        this.fSlow35 = (Mathf.pow(this.fSlow31, 2.0) + (Mathf.pow(this.fSlow33, 2.0) / this.fConst28));
+        this.fSlow36 = (this.fConst27 * this.fSlow35);
+        this.fSlow37 = ((this.fSlow31 * this.fSlow32) + (this.fSlow28 * (this.fSlow33 / this.fConst27)));
+        this.fSlow38 = ((this.fConst0 / this.fSlow2) * (1.0 - (0.15915493667125702 * (Mathf.atan2((this.fSlow14 * this.fSlow23), (1.0 - (this.fSlow19 * this.fSlow23))) - Mathf.atan2(((this.fConst23 * this.fSlow34) / this.fSlow36), ((this.fConst23 * this.fSlow37) / this.fSlow36))))));
+        this.fSlow39 = ((Mathf.sqrt(((this.fSlow23 * (this.fSlow23 - (2.0 * this.fSlow19))) + 1.0)) / (1.0 - this.fSlow23)) * Mathf.pow((0.20000000298023224 / Mathf.sqrt(((this.fConst29 * (Mathf.pow(this.fSlow37, 2.0) + Mathf.pow(this.fSlow34, 2.0))) / (this.fConst28 * Mathf.pow(this.fSlow35, 2.0))))), (1.0099999904632568 / this.fSlow2)));
     }
     frame(inputs: StaticArray<f32>, outputs: StaticArray<f32>): void {
         unchecked(this.fVec7[<i32>(0)] = this.fSlow0);
@@ -810,8 +817,8 @@ export class MpianoDsp {
         let iTemp0: i32 = (this.fSlow0 > fTemp0);
         let fRecCur1: f32 = (iTemp0 ? this.fSlow2 : this.fRec1);
         let fTemp1: f32 = unchecked(this.fRec4[<i32>(1)]);
-        unchecked(this.fVec134[<i32>(0)] = this.fSlow1);
-        let fTemp2: f32 = unchecked(this.fVec134[<i32>(1)]);
+        unchecked(this.fVec157[<i32>(0)] = this.fSlow1);
+        let fTemp2: f32 = unchecked(this.fVec157[<i32>(1)]);
         let iTemp1: i32 = (this.fSlow1 > fTemp2);
         let iTemp2: i32 = (<i32>(1) - iTemp1);
         let fTemp3: f32 = <f32>(iTemp2);
@@ -823,10 +830,10 @@ export class MpianoDsp {
         let iTemp6: i32 = (iTemp3 >= <i32>(3));
         let fTemp6: f32 = max<f32>(1.0, (fTemp4 - this.fConst4));
         let iTemp7: i32 = (<i32>(1103515245) * (unchecked(this.iRec12[<i32>(1)]) + <i32>(12345)));
-        let iRecBody46: i32 = (<i32>(1103515245) * (iTemp7 + <i32>(12345)));
-        let iRecBody47: i32 = iTemp7;
-        unchecked(this.iRec12[<i32>(0)] = iRecBody46);
-        unchecked(this.iRec12_1[<i32>(0)] = iRecBody47);
+        let iRecBody44: i32 = (<i32>(1103515245) * (iTemp7 + <i32>(12345)));
+        let iRecBody45: i32 = iTemp7;
+        unchecked(this.iRec12[<i32>(0)] = iRecBody44);
+        unchecked(this.iRec12_1[<i32>(0)] = iRecBody45);
         let fTemp7: f32 = <f32>(unchecked(this.iRec12[<i32>(0)]));
         let fRecCur13: f32 = (iTemp1 ? this.fConst2 : (this.fRec13 + this.fConst1));
         let fTemp8: f32 = Mathf.pow(fRecCur13, 1.7999999523162842);
@@ -839,31 +846,31 @@ export class MpianoDsp {
         let fRecCur17: f32 = (iTemp1 ? this.fSlow9 : this.fRec17);
         let fRecCur18: f32 = (iTemp1 ? this.fSlow11 : this.fRec18);
         let fRecCur19: f32 = (iTemp1 ? this.fSlow12 : this.fRec19);
-        let fRecBody48: f32 = (0.00000000023283064365386963 * (fTemp7 / fTemp8));
-        let fRecBody49: f32 = (fTemp1 * fTemp3);
-        let fRecBody50: f32 = ((0.00000000023283064365386963 * ((fTemp7 * fRecCur16) / fTemp8)) + (fTemp3 * (((fTemp1 * fRecCur17) + (unchecked(this.fRec4_1[<i32>(1)]) * fRecCur16)) - ((fTemp9 * fRecCur18) + (unchecked(this.fRec4_3[<i32>(1)]) * fRecCur19)))));
-        let fRecBody51: f32 = (fTemp3 * fTemp9);
-        unchecked(this.fRec4[<i32>(0)] = fRecBody48);
-        unchecked(this.fRec4_1[<i32>(0)] = fRecBody49);
-        unchecked(this.fRec4_2[<i32>(0)] = fRecBody50);
-        unchecked(this.fRec4_3[<i32>(0)] = fRecBody51);
+        let fRecBody46: f32 = (0.00000000023283064365386963 * (fTemp7 / fTemp8));
+        let fRecBody47: f32 = (fTemp1 * fTemp3);
+        let fRecBody48: f32 = ((0.00000000023283064365386963 * ((fTemp7 * fRecCur16) / fTemp8)) + (fTemp3 * (((fTemp1 * fRecCur17) + (unchecked(this.fRec4_1[<i32>(1)]) * fRecCur16)) - ((fTemp9 * fRecCur18) + (unchecked(this.fRec4_3[<i32>(1)]) * fRecCur19)))));
+        let fRecBody49: f32 = (fTemp3 * fTemp9);
+        unchecked(this.fRec4[<i32>(0)] = fRecBody46);
+        unchecked(this.fRec4_1[<i32>(0)] = fRecBody47);
+        unchecked(this.fRec4_2[<i32>(0)] = fRecBody48);
+        unchecked(this.fRec4_3[<i32>(0)] = fRecBody49);
         let iRecCur20: i32 = (iTemp2 * (this.iRec20 + <i32>(1)));
         let fTemp12: f32 = <f32>((iRecCur20 >= this.iConst0));
         let iTemp12: i32 = ((this.fIOTA - (this.iConst1 + <i32>(1))) & <i32>(511));
         let fTemp13: f32 = (fTemp12 * unchecked(this.fRec3[iTemp12]));
-        unchecked(this.fVec22828[<i32>(0)] = fTemp13);
-        let fRecCur21: f32 = (iTemp1 ? (this.fConst10 * (fTemp13 / this.fConst11)) : ((this.fConst10 * ((fTemp13 - this.fRec21) / this.fConst11)) + unchecked(this.fVec22828[<i32>(1)])));
-        let fRecBody52: f32 = fRecCur21;
-        let fRecBody53: f32 = (fTemp3 * fTemp10);
-        let fRecBody54: f32 = (((this.fConst16 * ((0.5 * fRecCur21) + (fTemp3 * ((0.5 * unchecked(this.fRec5_1[<i32>(1)])) - fTemp10)))) + (fTemp3 * ((2.0 * (fTemp11 * this.fConst15)) - (unchecked(this.fRec5_3[<i32>(1)]) * this.fConst18)))) / this.fConst19);
-        let fRecBody55: f32 = (fTemp3 * fTemp11);
-        unchecked(this.fRec5[<i32>(0)] = fRecBody52);
-        unchecked(this.fRec5_1[<i32>(0)] = fRecBody53);
-        unchecked(this.fRec5_2[<i32>(0)] = fRecBody54);
-        unchecked(this.fRec5_3[<i32>(0)] = fRecBody55);
+        unchecked(this.fVec23115[<i32>(0)] = fTemp13);
+        let fRecCur21: f32 = (iTemp1 ? (this.fConst10 * (fTemp13 / this.fConst11)) : ((this.fConst10 * ((fTemp13 - this.fRec21) / this.fConst11)) + unchecked(this.fVec23115[<i32>(1)])));
+        let fRecBody50: f32 = fRecCur21;
+        let fRecBody51: f32 = (fTemp3 * fTemp10);
+        let fRecBody52: f32 = (((this.fConst16 * ((0.5 * fRecCur21) + (fTemp3 * ((0.5 * unchecked(this.fRec5_1[<i32>(1)])) - fTemp10)))) + (fTemp3 * ((2.0 * (fTemp11 * this.fConst15)) - (unchecked(this.fRec5_3[<i32>(1)]) * this.fConst18)))) / this.fConst19);
+        let fRecBody53: f32 = (fTemp3 * fTemp11);
+        unchecked(this.fRec5[<i32>(0)] = fRecBody50);
+        unchecked(this.fRec5_1[<i32>(0)] = fRecBody51);
+        unchecked(this.fRec5_2[<i32>(0)] = fRecBody52);
+        unchecked(this.fRec5_3[<i32>(0)] = fRecBody53);
         let fTemp14: f32 = ((fRecCur15 * unchecked(this.fRec4_2[<i32>(0)])) + unchecked(this.fRec5_2[<i32>(0)]));
-        unchecked(this.fVec22861[<i32>(0)] = fTemp14);
-        let fRecCur22: f32 = (iTemp1 ? (this.fConst7 * (fTemp14 / this.fConst8)) : ((this.fConst7 * ((fTemp14 - this.fRec22) / this.fConst8)) + unchecked(this.fVec22861[<i32>(1)])));
+        unchecked(this.fVec23148[<i32>(0)] = fTemp14);
+        let fRecCur22: f32 = (iTemp1 ? (this.fConst7 * (fTemp14 / this.fConst8)) : ((this.fConst7 * ((fTemp14 - this.fRec22) / this.fConst8)) + unchecked(this.fVec23148[<i32>(1)])));
         let fRecCur23: f32 = (iTemp1 ? (this.fConst7 * (fRecCur22 / this.fConst8)) : ((this.fConst7 * ((fRecCur22 - this.fRec23) / this.fConst8)) + this.fRec22));
         let fRecCur24: f32 = (iTemp1 ? (this.fConst7 * (fRecCur23 / this.fConst8)) : ((this.fConst7 * ((fRecCur23 - this.fRec24) / this.fConst8)) + this.fRec23));
         let fRecCur25: f32 = (iTemp1 ? (this.fConst7 * (fRecCur24 / this.fConst8)) : ((this.fConst7 * ((fRecCur24 - this.fRec25) / this.fConst8)) + this.fRec24));
@@ -938,11 +945,11 @@ export class MpianoDsp {
         let fRecCur94: f32 = (iTemp1 ? (this.fConst7 * (fRecCur93 / this.fConst8)) : ((this.fConst7 * ((fRecCur93 - this.fRec94) / this.fConst8)) + this.fRec93));
         let fRecCur95: f32 = (iTemp1 ? (this.fConst7 * (fRecCur94 / this.fConst8)) : ((this.fConst7 * ((fRecCur94 - this.fRec95) / this.fConst8)) + this.fRec94));
         let fRecCur96: f32 = (iTemp1 ? (this.fConst7 * (fRecCur95 / this.fConst8)) : ((this.fConst7 * ((fRecCur95 - this.fRec96) / this.fConst8)) + this.fRec95));
-        let fRecBody56: f32 = (fRecCur14 * fRecCur96);
-        let fRecBody57: f32 = fRecCur96;
+        let fRecBody54: f32 = (fRecCur14 * fRecCur96);
+        let fRecBody55: f32 = fRecCur96;
         let iTemp13: i32 = (this.fIOTA & <i32>(511));
-        unchecked(this.fRec3[iTemp13] = fRecBody56);
-        unchecked(this.fRec3_1[<i32>(0)] = fRecBody57);
+        unchecked(this.fRec3[iTemp13] = fRecBody54);
+        unchecked(this.fRec3_1[<i32>(0)] = fRecBody55);
         let fTemp15: f32 = unchecked(this.fRec6[<i32>(1)]);
         let iTemp8: i32 = (iTemp0 & ((this.fSlow2 != this.fRec1) | (unchecked(this.fRec2_1[<i32>(1)]) <= 0.0)));
         let iTemp9: i32 = (<i32>(1) - iTemp8);
@@ -953,28 +960,28 @@ export class MpianoDsp {
         let fTemp20: f32 = unchecked(this.fRec9_2[<i32>(1)]);
         let fTemp21: f32 = unchecked(this.fRec10[<i32>(1)]);
         let fTemp22: f32 = unchecked(this.fRec10_2[<i32>(1)]);
-        let fRecBody58: f32 = (0.00000000023283064365386963 * (fTemp18 / fTemp8));
-        let fRecBody59: f32 = (fTemp3 * fTemp19);
-        let fRecBody60: f32 = ((0.00000000023283064365386963 * ((fTemp18 * fRecCur16) / fTemp8)) + (fTemp3 * (((fTemp19 * fRecCur17) + (unchecked(this.fRec9_1[<i32>(1)]) * fRecCur16)) - ((fTemp20 * fRecCur18) + (unchecked(this.fRec9_3[<i32>(1)]) * fRecCur19)))));
-        let fRecBody61: f32 = (fTemp3 * fTemp20);
-        unchecked(this.fRec9[<i32>(0)] = fRecBody58);
-        unchecked(this.fRec9_1[<i32>(0)] = fRecBody59);
-        unchecked(this.fRec9_2[<i32>(0)] = fRecBody60);
-        unchecked(this.fRec9_3[<i32>(0)] = fRecBody61);
+        let fRecBody56: f32 = (0.00000000023283064365386963 * (fTemp18 / fTemp8));
+        let fRecBody57: f32 = (fTemp3 * fTemp19);
+        let fRecBody58: f32 = ((0.00000000023283064365386963 * ((fTemp18 * fRecCur16) / fTemp8)) + (fTemp3 * (((fTemp19 * fRecCur17) + (unchecked(this.fRec9_1[<i32>(1)]) * fRecCur16)) - ((fTemp20 * fRecCur18) + (unchecked(this.fRec9_3[<i32>(1)]) * fRecCur19)))));
+        let fRecBody59: f32 = (fTemp3 * fTemp20);
+        unchecked(this.fRec9[<i32>(0)] = fRecBody56);
+        unchecked(this.fRec9_1[<i32>(0)] = fRecBody57);
+        unchecked(this.fRec9_2[<i32>(0)] = fRecBody58);
+        unchecked(this.fRec9_3[<i32>(0)] = fRecBody59);
         let fTemp23: f32 = (fTemp12 * unchecked(this.fRec8[iTemp12]));
-        unchecked(this.fVec23851[<i32>(0)] = fTemp23);
-        let fRecCur97: f32 = (iTemp1 ? (this.fConst10 * (fTemp23 / this.fConst11)) : ((this.fConst10 * ((fTemp23 - this.fRec97) / this.fConst11)) + unchecked(this.fVec23851[<i32>(1)])));
-        let fRecBody62: f32 = fRecCur97;
-        let fRecBody63: f32 = (fTemp3 * fTemp21);
-        let fRecBody64: f32 = (((this.fConst16 * ((0.5 * fRecCur97) + (fTemp3 * ((0.5 * unchecked(this.fRec10_1[<i32>(1)])) - fTemp21)))) + (fTemp3 * ((2.0 * (fTemp22 * this.fConst15)) - (unchecked(this.fRec10_3[<i32>(1)]) * this.fConst18)))) / this.fConst19);
-        let fRecBody65: f32 = (fTemp3 * fTemp22);
-        unchecked(this.fRec10[<i32>(0)] = fRecBody62);
-        unchecked(this.fRec10_1[<i32>(0)] = fRecBody63);
-        unchecked(this.fRec10_2[<i32>(0)] = fRecBody64);
-        unchecked(this.fRec10_3[<i32>(0)] = fRecBody65);
+        unchecked(this.fVec24144[<i32>(0)] = fTemp23);
+        let fRecCur97: f32 = (iTemp1 ? (this.fConst10 * (fTemp23 / this.fConst11)) : ((this.fConst10 * ((fTemp23 - this.fRec97) / this.fConst11)) + unchecked(this.fVec24144[<i32>(1)])));
+        let fRecBody60: f32 = fRecCur97;
+        let fRecBody61: f32 = (fTemp3 * fTemp21);
+        let fRecBody62: f32 = (((this.fConst16 * ((0.5 * fRecCur97) + (fTemp3 * ((0.5 * unchecked(this.fRec10_1[<i32>(1)])) - fTemp21)))) + (fTemp3 * ((2.0 * (fTemp22 * this.fConst15)) - (unchecked(this.fRec10_3[<i32>(1)]) * this.fConst18)))) / this.fConst19);
+        let fRecBody63: f32 = (fTemp3 * fTemp22);
+        unchecked(this.fRec10[<i32>(0)] = fRecBody60);
+        unchecked(this.fRec10_1[<i32>(0)] = fRecBody61);
+        unchecked(this.fRec10_2[<i32>(0)] = fRecBody62);
+        unchecked(this.fRec10_3[<i32>(0)] = fRecBody63);
         let fTemp24: f32 = ((fRecCur15 * unchecked(this.fRec9_2[<i32>(0)])) + unchecked(this.fRec10_2[<i32>(0)]));
-        unchecked(this.fVec23884[<i32>(0)] = fTemp24);
-        let fRecCur98: f32 = (iTemp1 ? (this.fConst7 * (fTemp24 / this.fConst8)) : ((this.fConst7 * ((fTemp24 - this.fRec98) / this.fConst8)) + unchecked(this.fVec23884[<i32>(1)])));
+        unchecked(this.fVec24177[<i32>(0)] = fTemp24);
+        let fRecCur98: f32 = (iTemp1 ? (this.fConst7 * (fTemp24 / this.fConst8)) : ((this.fConst7 * ((fTemp24 - this.fRec98) / this.fConst8)) + unchecked(this.fVec24177[<i32>(1)])));
         let fRecCur99: f32 = (iTemp1 ? (this.fConst7 * (fRecCur98 / this.fConst8)) : ((this.fConst7 * ((fRecCur98 - this.fRec99) / this.fConst8)) + this.fRec98));
         let fRecCur100: f32 = (iTemp1 ? (this.fConst7 * (fRecCur99 / this.fConst8)) : ((this.fConst7 * ((fRecCur99 - this.fRec100) / this.fConst8)) + this.fRec99));
         let fRecCur101: f32 = (iTemp1 ? (this.fConst7 * (fRecCur100 / this.fConst8)) : ((this.fConst7 * ((fRecCur100 - this.fRec101) / this.fConst8)) + this.fRec100));
@@ -1049,84 +1056,84 @@ export class MpianoDsp {
         let fRecCur170: f32 = (iTemp1 ? (this.fConst7 * (fRecCur169 / this.fConst8)) : ((this.fConst7 * ((fRecCur169 - this.fRec170) / this.fConst8)) + this.fRec169));
         let fRecCur171: f32 = (iTemp1 ? (this.fConst7 * (fRecCur170 / this.fConst8)) : ((this.fConst7 * ((fRecCur170 - this.fRec171) / this.fConst8)) + this.fRec170));
         let fRecCur172: f32 = (iTemp1 ? (this.fConst7 * (fRecCur171 / this.fConst8)) : ((this.fConst7 * ((fRecCur171 - this.fRec172) / this.fConst8)) + this.fRec171));
-        let fRecBody66: f32 = (fRecCur14 * fRecCur172);
-        let fRecBody67: f32 = fRecCur172;
-        unchecked(this.fRec8[iTemp13] = fRecBody66);
-        unchecked(this.fRec8_1[<i32>(0)] = fRecBody67);
+        let fRecBody64: f32 = (fRecCur14 * fRecCur172);
+        let fRecBody65: f32 = fRecCur172;
+        unchecked(this.fRec8[iTemp13] = fRecBody64);
+        unchecked(this.fRec8_1[<i32>(0)] = fRecBody65);
         let fTemp25: f32 = unchecked(this.fRec11[<i32>(1)]);
         let fTemp26: f32 = unchecked(this.fRec11_2[<i32>(1)]);
-        let iRecBody68: i32 = (iTemp4 ? (iTemp6 ? <i32>(3) : ((fTemp6 <= 1.0) ? <i32>(3) : <i32>(2))) : (iTemp5 ? ((fTemp5 >= 1.0) ? <i32>(2) : <i32>(1)) : <i32>(0)));
-        let fRecBody69: f32 = (iTemp4 ? (iTemp6 ? fTemp4 : fTemp6) : (iTemp5 ? fTemp5 : max<f32>(0.0, (fTemp4 - this.fConst5))));
-        unchecked(this.iRec2[<i32>(0)] = iRecBody68);
-        unchecked(this.fRec2_1[<i32>(0)] = fRecBody69);
+        let iRecBody66: i32 = (iTemp4 ? (iTemp6 ? <i32>(3) : ((fTemp6 <= 1.0) ? <i32>(3) : <i32>(2))) : (iTemp5 ? ((fTemp5 >= 1.0) ? <i32>(2) : <i32>(1)) : <i32>(0)));
+        let fRecBody67: f32 = (iTemp4 ? (iTemp6 ? fTemp4 : fTemp6) : (iTemp5 ? fTemp5 : max<f32>(0.0, (fTemp4 - this.fConst5))));
+        unchecked(this.iRec2[<i32>(0)] = iRecBody66);
+        unchecked(this.fRec2_1[<i32>(0)] = fRecBody67);
         let fRecCur173: f32 = (iTemp8 ? this.fSlow20 : this.fRec173);
         let fTemp27: f32 = (1.0 - fRecCur173);
-        let fTemp28: f32 = (1.0 - fTemp2);
-        let fRecCur174: f32 = (iTemp8 ? (this.fSlow35 - (5.0 * fRecCur173)) : this.fRec174);
-        let iTemp10: i32 = max<i32>(<i32>(1), <i32>(fRecCur174));
-        let fTemp29: f32 = max<f32>(0.0, (fRecCur174 - <f32>(iTemp10)));
-        let fTemp30: f32 = (1.0 - fTemp29);
+        let fRecCur174: f32 = (iTemp8 ? this.fSlow23 : this.fRec174);
+        let fTemp28: f32 = (1.0 - fRecCur174);
+        let fTemp29: f32 = (1.0 - fTemp2);
+        let fRecCur176: f32 = (iTemp8 ? (this.fSlow38 - (5.0 * fRecCur173)) : this.fRec176);
+        let iTemp10: i32 = max<i32>(<i32>(1), <i32>(fRecCur176));
+        let fTemp30: f32 = max<f32>(0.0, (fRecCur176 - <f32>(iTemp10)));
+        let fTemp31: f32 = (1.0 - fTemp30);
         let iTemp11: i32 = min<i32>(<i32>(8192), max<i32>(<i32>(0), (iTemp10 + <i32>(-1))));
         let iTemp14: i32 = ((this.fIOTA - (iTemp11 + <i32>(1))) & <i32>(16383));
-        let fTemp31: f32 = unchecked(this.fRec0[iTemp14]);
-        let iRecCur175: i32 = ((this.iRec175 + <i32>(1)) * iTemp9);
-        let fTemp32: f32 = <f32>((iRecCur175 >= iTemp10));
-        let fTemp33: f32 = (fTemp31 * fTemp32);
-        let fTemp34: f32 = (fTemp29 + 1.0);
-        unchecked(this.fVec24900[<i32>(0)] = fTemp33);
-        let fRecCur176: f32 = (iTemp8 ? (((fTemp30 * fTemp31) * fTemp32) / fTemp34) : (((fTemp30 * (fTemp33 - this.fRec176)) / fTemp34) + unchecked(this.fVec24900[<i32>(1)])));
-        let fRecBody70: f32 = fRecCur176;
-        let fRecBody71: f32 = (fTemp15 * fTemp16);
-        let fRecBody72: f32 = (((this.fConst23 * ((0.5 * fRecCur176) + (fTemp16 * (fTemp15 + (0.5 * unchecked(this.fRec6_1[<i32>(1)])))))) + (fTemp16 * ((2.0 * (fTemp17 * this.fConst22)) - (unchecked(this.fRec6_3[<i32>(1)]) * this.fConst26)))) / this.fConst27);
-        let fRecBody73: f32 = (fTemp16 * fTemp17);
-        unchecked(this.fRec6[<i32>(0)] = fRecBody70);
-        unchecked(this.fRec6_1[<i32>(0)] = fRecBody71);
-        unchecked(this.fRec6_2[<i32>(0)] = fRecBody72);
-        unchecked(this.fRec6_3[<i32>(0)] = fRecBody73);
-        let fTemp35: f32 = ((fTemp28 * unchecked(this.fRec3_1[<i32>(1)])) + unchecked(this.fRec6_2[<i32>(0)]));
+        let fTemp32: f32 = unchecked(this.fRec0[iTemp14]);
+        let iRecCur177: i32 = ((this.iRec177 + <i32>(1)) * iTemp9);
+        let fTemp33: f32 = <f32>((iRecCur177 >= iTemp10));
+        let fTemp34: f32 = (fTemp32 * fTemp33);
+        let fTemp35: f32 = (fTemp30 + 1.0);
+        unchecked(this.fVec25199[<i32>(0)] = fTemp34);
+        let fRecCur178: f32 = (iTemp8 ? (((fTemp31 * fTemp32) * fTemp33) / fTemp35) : (((fTemp31 * (fTemp34 - this.fRec178)) / fTemp35) + unchecked(this.fVec25199[<i32>(1)])));
+        let fRecBody68: f32 = fRecCur178;
+        let fRecBody69: f32 = (fTemp15 * fTemp16);
+        let fRecBody70: f32 = (((this.fConst23 * ((0.5 * fRecCur178) + (fTemp16 * (fTemp15 + (0.5 * unchecked(this.fRec6_1[<i32>(1)])))))) + (fTemp16 * ((2.0 * (fTemp17 * this.fConst22)) - (unchecked(this.fRec6_3[<i32>(1)]) * this.fConst26)))) / this.fConst27);
+        let fRecBody71: f32 = (fTemp16 * fTemp17);
+        unchecked(this.fRec6[<i32>(0)] = fRecBody68);
+        unchecked(this.fRec6_1[<i32>(0)] = fRecBody69);
+        unchecked(this.fRec6_2[<i32>(0)] = fRecBody70);
+        unchecked(this.fRec6_3[<i32>(0)] = fRecBody71);
+        let fRecCur175: f32 = ((fRecCur174 * this.fRec175) + (fTemp28 * ((fTemp29 * unchecked(this.fRec3_1[<i32>(1)])) + unchecked(this.fRec6_2[<i32>(0)]))));
         let fTemp36: f32 = (fRecCur173 + 1.0);
-        unchecked(this.fVec24924[<i32>(0)] = fTemp35);
-        let fRecCur177: f32 = (iTemp8 ? ((fTemp27 * fTemp35) / fTemp36) : (((fTemp27 * (fTemp35 - this.fRec177)) / fTemp36) + unchecked(this.fVec24924[<i32>(1)])));
-        let fRecCur178: f32 = (iTemp8 ? ((fTemp27 * fRecCur177) / fTemp36) : (((fTemp27 * (fRecCur177 - this.fRec178)) / fTemp36) + this.fRec177));
-        let fRecCur179: f32 = (iTemp8 ? ((fTemp27 * fRecCur178) / fTemp36) : (((fTemp27 * (fRecCur178 - this.fRec179)) / fTemp36) + this.fRec178));
+        let fRecCur179: f32 = (iTemp8 ? ((fTemp27 * fRecCur175) / fTemp36) : (((fTemp27 * (fRecCur175 - this.fRec179)) / fTemp36) + this.fRec175));
         let fRecCur180: f32 = (iTemp8 ? ((fTemp27 * fRecCur179) / fTemp36) : (((fTemp27 * (fRecCur179 - this.fRec180)) / fTemp36) + this.fRec179));
         let fRecCur181: f32 = (iTemp8 ? ((fTemp27 * fRecCur180) / fTemp36) : (((fTemp27 * (fRecCur180 - this.fRec181)) / fTemp36) + this.fRec180));
-        let fTemp37: f32 = (unchecked(this.fRec2_1[<i32>(0)]) * fRecCur181);
-        let fRecCur182: f32 = (iTemp8 ? this.fSlow36 : this.fRec182);
-        let fTemp38: f32 = (1.0 - (this.fSlow4 * (1.0 - fRecCur182)));
-        let fRecBody74: f32 = (fTemp37 * fTemp38);
-        let fRecBody75: f32 = fTemp37;
+        let fRecCur182: f32 = (iTemp8 ? ((fTemp27 * fRecCur181) / fTemp36) : (((fTemp27 * (fRecCur181 - this.fRec182)) / fTemp36) + this.fRec181));
+        let fRecCur183: f32 = (iTemp8 ? ((fTemp27 * fRecCur182) / fTemp36) : (((fTemp27 * (fRecCur182 - this.fRec183)) / fTemp36) + this.fRec182));
+        let fTemp37: f32 = (unchecked(this.fRec2_1[<i32>(0)]) * fRecCur183);
+        let fRecCur184: f32 = (iTemp8 ? this.fSlow39 : this.fRec184);
+        let fTemp38: f32 = (1.0 - (this.fSlow4 * (1.0 - fRecCur184)));
+        let fRecBody72: f32 = (fTemp37 * fTemp38);
+        let fRecBody73: f32 = fTemp37;
         let iTemp15: i32 = (this.fIOTA & <i32>(16383));
-        unchecked(this.fRec0[iTemp15] = fRecBody74);
-        unchecked(this.fRec0_1[<i32>(0)] = fRecBody75);
+        unchecked(this.fRec0[iTemp15] = fRecBody72);
+        unchecked(this.fRec0_1[<i32>(0)] = fRecBody73);
         let fTemp39: f32 = unchecked(this.fRec7[iTemp14]);
-        let fTemp40: f32 = (fTemp32 * fTemp39);
-        unchecked(this.fVec25008[<i32>(0)] = fTemp40);
-        let fRecCur183: f32 = (iTemp8 ? (((fTemp30 * fTemp32) * fTemp39) / fTemp34) : (((fTemp30 * (fTemp40 - this.fRec183)) / fTemp34) + unchecked(this.fVec25008[<i32>(1)])));
-        let fRecBody76: f32 = fRecCur183;
-        let fRecBody77: f32 = (fTemp16 * fTemp25);
-        let fRecBody78: f32 = (((this.fConst23 * ((0.5 * fRecCur183) + (fTemp16 * (fTemp25 + (0.5 * unchecked(this.fRec11_1[<i32>(1)])))))) + (fTemp16 * ((2.0 * (fTemp26 * this.fConst22)) - (unchecked(this.fRec11_3[<i32>(1)]) * this.fConst26)))) / this.fConst27);
-        let fRecBody79: f32 = (fTemp16 * fTemp26);
-        unchecked(this.fRec11[<i32>(0)] = fRecBody76);
-        unchecked(this.fRec11_1[<i32>(0)] = fRecBody77);
-        unchecked(this.fRec11_2[<i32>(0)] = fRecBody78);
-        unchecked(this.fRec11_3[<i32>(0)] = fRecBody79);
-        let fTemp41: f32 = ((fTemp28 * unchecked(this.fRec8_1[<i32>(1)])) + unchecked(this.fRec11_2[<i32>(0)]));
-        unchecked(this.fVec25031[<i32>(0)] = fTemp41);
-        let fRecCur184: f32 = (iTemp8 ? ((fTemp27 * fTemp41) / fTemp36) : (((fTemp27 * (fTemp41 - this.fRec184)) / fTemp36) + unchecked(this.fVec25031[<i32>(1)])));
-        let fRecCur185: f32 = (iTemp8 ? ((fTemp27 * fRecCur184) / fTemp36) : (((fTemp27 * (fRecCur184 - this.fRec185)) / fTemp36) + this.fRec184));
-        let fRecCur186: f32 = (iTemp8 ? ((fTemp27 * fRecCur185) / fTemp36) : (((fTemp27 * (fRecCur185 - this.fRec186)) / fTemp36) + this.fRec185));
-        let fRecCur187: f32 = (iTemp8 ? ((fTemp27 * fRecCur186) / fTemp36) : (((fTemp27 * (fRecCur186 - this.fRec187)) / fTemp36) + this.fRec186));
+        let fTemp40: f32 = (fTemp33 * fTemp39);
+        unchecked(this.fVec25313[<i32>(0)] = fTemp40);
+        let fRecCur186: f32 = (iTemp8 ? (((fTemp31 * fTemp33) * fTemp39) / fTemp35) : (((fTemp31 * (fTemp40 - this.fRec186)) / fTemp35) + unchecked(this.fVec25313[<i32>(1)])));
+        let fRecBody74: f32 = fRecCur186;
+        let fRecBody75: f32 = (fTemp16 * fTemp25);
+        let fRecBody76: f32 = (((this.fConst23 * ((0.5 * fRecCur186) + (fTemp16 * (fTemp25 + (0.5 * unchecked(this.fRec11_1[<i32>(1)])))))) + (fTemp16 * ((2.0 * (fTemp26 * this.fConst22)) - (unchecked(this.fRec11_3[<i32>(1)]) * this.fConst26)))) / this.fConst27);
+        let fRecBody77: f32 = (fTemp16 * fTemp26);
+        unchecked(this.fRec11[<i32>(0)] = fRecBody74);
+        unchecked(this.fRec11_1[<i32>(0)] = fRecBody75);
+        unchecked(this.fRec11_2[<i32>(0)] = fRecBody76);
+        unchecked(this.fRec11_3[<i32>(0)] = fRecBody77);
+        let fRecCur185: f32 = ((fRecCur174 * this.fRec185) + (fTemp28 * ((fTemp29 * unchecked(this.fRec8_1[<i32>(1)])) + unchecked(this.fRec11_2[<i32>(0)]))));
+        let fRecCur187: f32 = (iTemp8 ? ((fTemp27 * fRecCur185) / fTemp36) : (((fTemp27 * (fRecCur185 - this.fRec187)) / fTemp36) + this.fRec185));
         let fRecCur188: f32 = (iTemp8 ? ((fTemp27 * fRecCur187) / fTemp36) : (((fTemp27 * (fRecCur187 - this.fRec188)) / fTemp36) + this.fRec187));
-        let fRecBody80: f32 = ((unchecked(this.fRec2_1[<i32>(0)]) * fTemp38) * fRecCur188);
-        let fRecBody81: f32 = (unchecked(this.fRec2_1[<i32>(0)]) * fRecCur188);
-        unchecked(this.fRec7[iTemp15] = fRecBody80);
-        unchecked(this.fRec7_1[<i32>(0)] = fRecBody81);
+        let fRecCur189: f32 = (iTemp8 ? ((fTemp27 * fRecCur188) / fTemp36) : (((fTemp27 * (fRecCur188 - this.fRec189)) / fTemp36) + this.fRec188));
+        let fRecCur190: f32 = (iTemp8 ? ((fTemp27 * fRecCur189) / fTemp36) : (((fTemp27 * (fRecCur189 - this.fRec190)) / fTemp36) + this.fRec189));
+        let fRecCur191: f32 = (iTemp8 ? ((fTemp27 * fRecCur190) / fTemp36) : (((fTemp27 * (fRecCur190 - this.fRec191)) / fTemp36) + this.fRec190));
+        let fRecBody78: f32 = ((unchecked(this.fRec2_1[<i32>(0)]) * fTemp38) * fRecCur191);
+        let fRecBody79: f32 = (unchecked(this.fRec2_1[<i32>(0)]) * fRecCur191);
+        unchecked(this.fRec7[iTemp15] = fRecBody78);
+        unchecked(this.fRec7_1[<i32>(0)] = fRecBody79);
         outputs[<i32>(0)] = <f32>((4.0 * unchecked(this.fRec0_1[<i32>(0)])));
         outputs[<i32>(1)] = <f32>((4.0 * unchecked(this.fRec7_1[<i32>(0)])));
         unchecked(this.fVec7[<i32>(1)] = unchecked(this.fVec7[<i32>(0)]));
         this.fRec1 = fRecCur1;
-        unchecked(this.fVec134[<i32>(1)] = unchecked(this.fVec134[<i32>(0)]));
+        unchecked(this.fVec157[<i32>(1)] = unchecked(this.fVec157[<i32>(0)]));
         unchecked(this.iRec12[<i32>(1)] = unchecked(this.iRec12[<i32>(0)]));
         unchecked(this.iRec12_1[<i32>(1)] = unchecked(this.iRec12_1[<i32>(0)]));
         this.fRec13 = fRecCur13;
@@ -1141,13 +1148,13 @@ export class MpianoDsp {
         unchecked(this.fRec4_2[<i32>(1)] = unchecked(this.fRec4_2[<i32>(0)]));
         unchecked(this.fRec4_3[<i32>(1)] = unchecked(this.fRec4_3[<i32>(0)]));
         this.iRec20 = iRecCur20;
-        unchecked(this.fVec22828[<i32>(1)] = unchecked(this.fVec22828[<i32>(0)]));
+        unchecked(this.fVec23115[<i32>(1)] = unchecked(this.fVec23115[<i32>(0)]));
         this.fRec21 = fRecCur21;
         unchecked(this.fRec5[<i32>(1)] = unchecked(this.fRec5[<i32>(0)]));
         unchecked(this.fRec5_1[<i32>(1)] = unchecked(this.fRec5_1[<i32>(0)]));
         unchecked(this.fRec5_2[<i32>(1)] = unchecked(this.fRec5_2[<i32>(0)]));
         unchecked(this.fRec5_3[<i32>(1)] = unchecked(this.fRec5_3[<i32>(0)]));
-        unchecked(this.fVec22861[<i32>(1)] = unchecked(this.fVec22861[<i32>(0)]));
+        unchecked(this.fVec23148[<i32>(1)] = unchecked(this.fVec23148[<i32>(0)]));
         this.fRec22 = fRecCur22;
         this.fRec23 = fRecCur23;
         this.fRec24 = fRecCur24;
@@ -1228,13 +1235,13 @@ export class MpianoDsp {
         unchecked(this.fRec9_1[<i32>(1)] = unchecked(this.fRec9_1[<i32>(0)]));
         unchecked(this.fRec9_2[<i32>(1)] = unchecked(this.fRec9_2[<i32>(0)]));
         unchecked(this.fRec9_3[<i32>(1)] = unchecked(this.fRec9_3[<i32>(0)]));
-        unchecked(this.fVec23851[<i32>(1)] = unchecked(this.fVec23851[<i32>(0)]));
+        unchecked(this.fVec24144[<i32>(1)] = unchecked(this.fVec24144[<i32>(0)]));
         this.fRec97 = fRecCur97;
         unchecked(this.fRec10[<i32>(1)] = unchecked(this.fRec10[<i32>(0)]));
         unchecked(this.fRec10_1[<i32>(1)] = unchecked(this.fRec10_1[<i32>(0)]));
         unchecked(this.fRec10_2[<i32>(1)] = unchecked(this.fRec10_2[<i32>(0)]));
         unchecked(this.fRec10_3[<i32>(1)] = unchecked(this.fRec10_3[<i32>(0)]));
-        unchecked(this.fVec23884[<i32>(1)] = unchecked(this.fVec23884[<i32>(0)]));
+        unchecked(this.fVec24177[<i32>(1)] = unchecked(this.fVec24177[<i32>(0)]));
         this.fRec98 = fRecCur98;
         this.fRec99 = fRecCur99;
         this.fRec100 = fRecCur100;
@@ -1315,33 +1322,34 @@ export class MpianoDsp {
         unchecked(this.fRec2_1[<i32>(1)] = unchecked(this.fRec2_1[<i32>(0)]));
         this.fRec173 = fRecCur173;
         this.fRec174 = fRecCur174;
-        this.iRec175 = iRecCur175;
-        unchecked(this.fVec24900[<i32>(1)] = unchecked(this.fVec24900[<i32>(0)]));
         this.fRec176 = fRecCur176;
+        this.iRec177 = iRecCur177;
+        unchecked(this.fVec25199[<i32>(1)] = unchecked(this.fVec25199[<i32>(0)]));
+        this.fRec178 = fRecCur178;
         unchecked(this.fRec6[<i32>(1)] = unchecked(this.fRec6[<i32>(0)]));
         unchecked(this.fRec6_1[<i32>(1)] = unchecked(this.fRec6_1[<i32>(0)]));
         unchecked(this.fRec6_2[<i32>(1)] = unchecked(this.fRec6_2[<i32>(0)]));
         unchecked(this.fRec6_3[<i32>(1)] = unchecked(this.fRec6_3[<i32>(0)]));
-        unchecked(this.fVec24924[<i32>(1)] = unchecked(this.fVec24924[<i32>(0)]));
-        this.fRec177 = fRecCur177;
-        this.fRec178 = fRecCur178;
+        this.fRec175 = fRecCur175;
         this.fRec179 = fRecCur179;
         this.fRec180 = fRecCur180;
         this.fRec181 = fRecCur181;
         this.fRec182 = fRecCur182;
-        unchecked(this.fRec0_1[<i32>(1)] = unchecked(this.fRec0_1[<i32>(0)]));
-        unchecked(this.fVec25008[<i32>(1)] = unchecked(this.fVec25008[<i32>(0)]));
         this.fRec183 = fRecCur183;
+        this.fRec184 = fRecCur184;
+        unchecked(this.fRec0_1[<i32>(1)] = unchecked(this.fRec0_1[<i32>(0)]));
+        unchecked(this.fVec25313[<i32>(1)] = unchecked(this.fVec25313[<i32>(0)]));
+        this.fRec186 = fRecCur186;
         unchecked(this.fRec11[<i32>(1)] = unchecked(this.fRec11[<i32>(0)]));
         unchecked(this.fRec11_1[<i32>(1)] = unchecked(this.fRec11_1[<i32>(0)]));
         unchecked(this.fRec11_2[<i32>(1)] = unchecked(this.fRec11_2[<i32>(0)]));
         unchecked(this.fRec11_3[<i32>(1)] = unchecked(this.fRec11_3[<i32>(0)]));
-        unchecked(this.fVec25031[<i32>(1)] = unchecked(this.fVec25031[<i32>(0)]));
-        this.fRec184 = fRecCur184;
         this.fRec185 = fRecCur185;
-        this.fRec186 = fRecCur186;
         this.fRec187 = fRecCur187;
         this.fRec188 = fRecCur188;
+        this.fRec189 = fRecCur189;
+        this.fRec190 = fRecCur190;
+        this.fRec191 = fRecCur191;
         unchecked(this.fRec7_1[<i32>(1)] = unchecked(this.fRec7_1[<i32>(0)]));
         this.fIOTA = (this.fIOTA + <i32>(1));
     }
@@ -1366,9 +1374,10 @@ export class Mpiano extends MidiVoice {
     // Copy channel-level params into the DSP UI zones and refresh
     // control-rate state. Invoked from the channel when params change.
     applyParams(): void {
-        this.dsp.fHslider6 = this.typedChannel.damping;
-        this.dsp.fHslider5 = this.typedChannel.dispersion;
+        this.dsp.fHslider7 = this.typedChannel.damping;
+        this.dsp.fHslider6 = this.typedChannel.dispersion;
         this.dsp.fHslider3 = this.typedChannel.hammerTone;
+        this.dsp.fHslider5 = this.typedChannel.hfLoss;
         this.dsp.control();
     }
 
@@ -1376,9 +1385,10 @@ export class Mpiano extends MidiVoice {
         super.noteon(note, velocity);
         this.dsp.fHslider1 = notefreq(note);
         this.dsp.fHslider2 = <f32>velocity / 127.0;
-        this.dsp.fHslider6 = this.typedChannel.damping;
-        this.dsp.fHslider5 = this.typedChannel.dispersion;
+        this.dsp.fHslider7 = this.typedChannel.damping;
+        this.dsp.fHslider6 = this.typedChannel.dispersion;
         this.dsp.fHslider3 = this.typedChannel.hammerTone;
+        this.dsp.fHslider5 = this.typedChannel.hfLoss;
         this.dsp.fButton0 = 1.0;
         this.dsp.control();
         for (let i = 0, n = <i32>(<f32>0.02 * SAMPLERATE); i < n; i++) this.dsp.frame(this.fin, this.fout);
@@ -3554,6 +3564,10 @@ export class MpianoChannel extends MidiChannel {
     /** hammer_tone [init: 1, min: 0.02, max: 2.56, step: 0.02] · CC 2 */
     get hammerTone(): f32 { return this._hammerTone; }
     set hammerTone(value: f32) { this._hammerTone = value; this._paramsDirty = true; }
+    private _hfLoss: f32 = <f32>(0);
+    /** hf_loss [init: 0, min: 0, max: 4, step: 0.01] · CC 3 */
+    get hfLoss(): f32 { return this._hfLoss; }
+    set hfLoss(value: f32) { this._hfLoss = value; this._paramsDirty = true; }
     private _chorusAmount: f32 = <f32>(0.24);
     /** chorus_amount [init: 0.24, min: 0, max: 1, step: 0.01] */
     get chorusAmount(): f32 { return this._chorusAmount; }
@@ -3605,6 +3619,9 @@ export class MpianoChannel extends MidiChannel {
             case 2:
                 this.hammerTone = 0.02 + <f32>value / 127.0 * 2.54;
                 break;
+            case 3:
+                this.hfLoss = <f32>value / 127.0 * 4;
+                break;
         }
     }
 }
@@ -3621,6 +3638,8 @@ export function initializeMidiSynth(): void {
     midichannels[0].controlchange(1, 49);
     // hammer tone (CC 2, range: 0.02–2.56, default: 1)
     midichannels[0].controlchange(2, 49);
+    // hf loss (CC 3, range: 0–4, default: 0)
+    midichannels[0].controlchange(3, 0);
 }
 
 export function postprocess(): void {

@@ -4,7 +4,7 @@
 // mostly plays it at, then the melodic ones an octave lower and higher.
 // Render it with the sample mix and the synth mix and compare (tools/compare.py):
 //
-//   node tools/instrument-test.mjs                 [--scan 01 [--repeat C-2]]
+//   node tools/instrument-test.mjs   [--scan 01 [--repeat C-2 | --notes C-1,C-2]] [--rows 24]
 //   node tools/render.mjs instrument-test renders/test-samples.wav --synth tracks/instrument-test/samples.ts
 //   node tools/render.mjs instrument-test renders/test-synth.wav
 //   python tools/compare.py renders/test-samples.wav renders/test-synth.wav   [--scan]
@@ -27,8 +27,12 @@ const ALL = [
     [0x01, 'C-1'], [0x01, 'C-3'], [0x05, 'C-1'], [0x05, 'C-3'], [0x0A, 'C-3'], [0x03, 'G-1'],
 ];
 const repeatAt = process.argv.indexOf('--repeat');   // --scan 01 --repeat C-2: one note 36 times
-const HITS = SCAN ? Array.from({ length: 36 }, (_, i) => [SCAN, repeatAt > 0 ? process.argv[repeatAt + 1] : NOTE_NAMES[i % 12] + (Math.floor(i / 12) + 1)]) : ALL;
-const SPACING = SCAN ? 12 : 24;
+const notesAt = process.argv.indexOf('--notes');   // --scan 01 --notes C-1,C-2,C-3: just these
+const HITS = !SCAN ? ALL
+    : notesAt > 0 ? process.argv[notesAt + 1].split(',').map((n) => [SCAN, n])
+    : Array.from({ length: 36 }, (_, i) => [SCAN, repeatAt > 0 ? process.argv[repeatAt + 1] : NOTE_NAMES[i % 12] + (Math.floor(i / 12) + 1)]);
+const rowsAt = process.argv.indexOf('--rows');   // --rows N: hits N rows apart
+const SPACING = rowsAt > 0 ? Number(process.argv[rowsAt + 1]) : SCAN ? 12 : 24;
 const rows = [];
 for (const [s, n] of HITS) {
     rows.push(`${n} ${s.toString(16).toUpperCase().padStart(2, '0')} C40 | --- 00 000 | --- 00 000 | --- 00 000`);

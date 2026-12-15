@@ -67,7 +67,14 @@ export class SynthSetup {
     busForPatch: StaticArray<i32> = new StaticArray<i32>(NUM_PATCHES);
 
     // piano (faust/mpiano.dsp)
-    pianoDamping: f32 = 0.6;       // string loss: lower rings longer
+    // How a piano note dies away (on a real piano: fast, then slow, sooner on
+    // higher keys, and the top partials first, so it grows darker):
+    pianoSustainDb: f32 = 2.0;     // aftersound decay, dB/s, at C3 (tracker C-2)
+    pianoSustainKey: f32 = 0.8;    //   x (pitch / C3)^this: higher keys die faster
+    pianoPromptAmount: f32 = 0.7;  // share of the sound in the fast first stage (0.7: the aftersound sits ~10 dB down)
+    pianoPromptDb: f32 = 12.0;     // first-stage decay, dB/s, at C3
+    pianoPromptKey: f32 = 0.6;
+    pianoHfLoss: f32 = 1.0;        // extra loss of the high partials (faust/mpiano.dsp hf_loss); 0 = none
     pianoDispersion: f32 = 4.0;    // stiffness: B = 3e-5 x this (measured on the sample: ~1.2e-4 at C3)
     pianoHammerTone: f32 = 1.0;    // hammer low-pass
     pianoChorus: f32 = 0.2;        // the piano body's chorus (width)
@@ -164,12 +171,13 @@ export abstract class Voice {
  * plays as loud as the sample did there. The waveguide's output depends on how
  * the hammer's (fixed-seed) excitation meets each string's partials, so it is
  * uneven over the keyboard; measured with
- *   node tools/instrument-test.mjs --scan 01   (+ render both, tools/compare.py --scan)
+ *   node tools/instrument-test.mjs --scan 01   (+ render both, tools/compare.py --scan --window 0.6:
+ *   the strike, the first 0.6 s)
  */
 const PIANO_KEY_DB: StaticArray<f32> = [
-        -5.4, -5.5, -1.9, -1.4, -3.1, -1.5, -8.6, -3.1, -9.2, -1.8, -1.0, -7.5,
-        -0.5, -7.9, -8.4, -2.1, -5.5, -0.5, -3.5, -5.2, -5.5, -0.7, -8.8, -6.1,
-        1.0, -5.9, -1.2, -4.3, -8.3, -1.7, -6.7, -1.4, -9.6, -3.1, 1.1, -7.9,
+        -2.7, -2.2, 1.0, 1.5, 0.1, 1.5, -5.5, 0.3, -6.3, 1.4, 2.6, -3.7,
+        3.2, -4.8, -3.5, 1.5, -1.4, 3.6, 0.3, -0.7, -1.3, 3.4, -3.6, -1.4,
+        5.1, -2.2, 2.6, 0.2, -3.3, 2.9, -2.2, 3.5, -4.7, 2.2, 4.2, -3.4,
 ];
 
 /** Acoustic piano: stiff-string waveguide, hammer and body from faust/mpiano.dsp. */
@@ -180,6 +188,8 @@ export class PianoVoice extends Voice {
     toneL: Peak = new Peak();
     toneR: Peak = new Peak();
     keyGain: f32 = 0.25;
+    prompt: f32 = 1;          // the first, fast stage of the decay, 1 -> 0
+    promptCoef: f32 = 1;
 
     constructor(setup: SynthSetup, patch: i32) {
         super(setup, patch);
@@ -190,11 +200,18 @@ export class PianoVoice extends Voice {
         const s = this.setup;
         const d = this.dsp;
         // like faust/mpiano.ts Mpiano.noteon: run the hammer 20 ms ahead, then open the gate
-        d.fHslider1 = hz;
-        d.fHslider2 = 1.0 - s.pianoVelocityFromVolume + s.pianoVelocityFromVolume * Mathf.sqrt(vol);
-        d.fHslider6 = s.pianoDamping;
-        d.fHslider5 = s.pianoDispersion;
-        d.fHslider3 = s.pianoHammerTone;
+        // (field names from faust/mpiano.ts: the transpiler numbers the controls alphabetically)
+        const key = hz / s.refHz[this.patch];            // 1 at C3
+        // damping: each +0.5 multiplies the string's loss by 10; 0 gives ~14 dB/s
+        const sustainDb = s.pianoSustainDb * Mathf.pow(key, s.pianoSustainKey);
+        d.fHslider1 = hz;                                                   // freq
+        d.fHslider2 = 1.0 - s.pianoVelocityFromVolume + s.pianoVelocityFromVolume * Mathf.sqrt(vol);   // gain
+        d.fHslider7 = 1.0 + Mathf.log10(sustainDb / 14.0) * 0.5;            // damping
+        d.fHslider6 = s.pianoDispersion;                                    // dispersion
+        d.fHslider3 = s.pianoHammerTone;                                    // hammer_tone
+        d.fHslider5 = s.pianoHfLoss;                                        // hf_loss
+        this.prompt = 1;
+        this.promptCoef = Mathf.pow(10.0, -s.pianoPromptDb * Mathf.pow(key, s.pianoPromptKey) / 20.0 / SR);
         // The hammer is noise / t^1.8, so its first few noise values decide how hard
         // it strikes: random by up to 9 dB. The tracker's volume is the dynamics
         // here, so every strike starts the noise from the same state.
@@ -226,8 +243,11 @@ export class PianoVoice extends Voice {
 
     frame(hz: f32): void {
         this.dsp.frame(this.fin, this.fout);
-        this.left = this.toneL.next(this.fout[0]) * this.keyGain;
-        this.right = this.toneR.next(this.fout[1]) * this.keyGain;
+        const a = this.setup.pianoPromptAmount;
+        const g = this.keyGain * (1.0 - a + a * this.prompt);
+        this.prompt *= this.promptCoef;
+        this.left = this.toneL.next(this.fout[0]) * g;
+        this.right = this.toneR.next(this.fout[1]) * g;
     }
 }
 
