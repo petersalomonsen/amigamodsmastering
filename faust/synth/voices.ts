@@ -103,6 +103,16 @@ export class SynthSetup {
     synthDetuneCents: f32 = 7.0;   // the outermost saws, up and down
     synthSaws: i32 = 5;            // detuned saws in the stack, 1..7
     synthSpread: f32 = 0.7;        // 0 = all in the middle, 1 = outer saws hard left/right
+
+    // kick: a sine sweeping down onto its note, a click, and two drum-head modes ringing
+    kickLength: f32 = 0.5;         // seconds before the hit is faded out (the sample was 0.085)
+    kickDecay: f32 = 0.6;          // body decay time
+    kickSweep: f32 = 0.15;         // how long the pitch takes to drop onto the note
+    kickClick: f32 = 1.0;          // beater click level (was 3)
+    kickClickHz: f32 = 1500.0;     // click brightness
+    kickHeadHz: f32 = 85.0;        // the drum head's resonance; a second mode rings 1.6x higher
+    kickHeadRing: f32 = 0.4;       // how long the head rings (seconds)
+    kickHeadMix: f32 = 0.5;        // how loud the head resonance is
     synthLfoHz: f32 = 0.6;
     synthLfoDepth: f32 = 0.35;
 
@@ -547,6 +557,8 @@ export class DrumVoice extends Voice {
     pitchCoef: f32 = 0;
     ratio: f32 = 1;
     length: i32 = 0;        // frames until the one-shot ends (fades over 10 ms)
+    headIn1: f32 = 0;
+    headIn2: f32 = 0;
 
     constructor(setup: SynthSetup, patch: i32, seed: u32) {
         super(setup, patch);
@@ -563,11 +575,16 @@ export class DrumVoice extends Voice {
         this.sine.phase = 0.0;
         const p = this.patch;
         if (p == PATCH_KICK) {
-            this.ampCoef = decayCoef(0.32);
-            this.pitchCoef = decayCoef(0.09);
-            this.bp.set(2500 * r, 0.5);
-            this.m1.set(180 * r, 0.08);
-            this.length = <i32>(0.085 / r * SR);
+            const s = this.setup;
+            this.ampCoef = decayCoef(s.kickDecay);
+            this.pitchCoef = decayCoef(s.kickSweep);
+            this.bp.set(s.kickClickHz * r, 0.5);
+            this.m1.set(s.kickHeadHz * r, s.kickHeadRing);
+            this.m2.set(s.kickHeadHz * 1.6 * r, s.kickHeadRing * 0.6);
+            // a struck resonator rings at 1/sin(w): scale the strike so the head's mix is its level
+            this.headIn1 = Mathf.sin(6.2831853 * s.kickHeadHz * r / SR);
+            this.headIn2 = Mathf.sin(6.2831853 * s.kickHeadHz * 1.6 * r / SR);
+            this.length = <i32>(s.kickLength / r * SR);
         } else if (p == PATCH_HIHAT) {
             this.ampCoef = decayCoef(0.2);
             this.bp.set(7000 * r, 0.8);
@@ -617,8 +634,9 @@ export class DrumVoice extends Voice {
             const f: f32 = (56.0 + 150.0 * this.pitchEnv * this.pitchEnv) * r;
             this.pitchEnv *= this.pitchCoef;
             const click: f32 = t < <i32>(0.008 * SR) ? this.bp.bp(this.noise.next()) * (1.0 - <f32>t / (0.008 * SR)) : 0;
-            const knock = this.m1.next(t == 0 ? 1.0 : 0.0);
-            y = this.sine.next(f) * 1.6 + click * 3.0 + knock * 0.08;
+            const s = this.setup;
+            const head = this.m1.next(t == 0 ? this.headIn1 : 0.0) + 0.5 * this.m2.next(t == 0 ? this.headIn2 : 0.0);
+            y = this.sine.next(f) * 1.6 + click * s.kickClick + head * s.kickHeadMix * 1.6;
             y = y / (1.0 + Mathf.abs(y) * 0.35);
             y *= this.ampEnv;
             this.ampEnv *= this.ampCoef;

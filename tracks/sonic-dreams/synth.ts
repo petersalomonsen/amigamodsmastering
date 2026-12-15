@@ -58,6 +58,16 @@ export function initializeMidiSynth(): void {
     setup.synthLfoHz = 0.6;             // slow filter sweep
     setup.synthLfoDepth = 0.35;
 
+    // the kick (the sample's own: length 0.085, decay 0.32, sweep 0.09, click 3, head 180 Hz short)
+    setup.kickLength = 0.5;             // seconds before the hit is faded out
+    setup.kickDecay = 0.8;              // body decay time
+    setup.kickSweep = 0.15;             // how long the pitch takes to drop onto the note
+    setup.kickClick = 1.0;              // beater click level
+    setup.kickClickHz = 4500.0;         // click brightness
+    setup.kickHeadHz = 200.0;            // drum-head resonance; a second mode rings 1.6x higher
+    setup.kickHeadRing = 0.2;           // how long the head rings
+    setup.kickHeadMix = 0.5;            // how loud the head resonance is
+
     // the pitch tracker note C-2 plays, measured on each sample and put on A = 440 Hz
     setup.refHz[PATCH_PIANO] = 130.81;        // C3
     setup.refHz[PATCH_STRINGS_MAJ] = 261.63;  // chord root C4
@@ -143,8 +153,9 @@ export function initializeMidiSynth(): void {
     lead.reverb = 0.25;
     lead.delay = 0.12;
 
-    mixer.buses[BUS_KICK].reverb = 0.04;
+    mixer.buses[BUS_KICK].reverb = 0.12;
     mixer.buses[BUS_SNARE].reverb = 0.18;
+    mixer.buses[BUS_SNARE].delay = 0.15;    // a slight ping-pong echo (the shared 0.48 s echo)
     const hihat = mixer.buses[BUS_HIHAT];
     hihat.position = 0.35;
     hihat.reverb = 0.12;
