@@ -180,3 +180,105 @@ export class Peak {
     }
     reset(): void { this.x1 = 0; this.x2 = 0; this.y1 = 0; this.y2 = 0; }
 }
+
+/** A delay line with a fractional (cubic Hermite) read, for modulated delays. */
+export class Delay {
+    buf: StaticArray<f32>;
+    mask: i32;
+    w: i32 = 0;
+    constructor(maxSamples: i32) {
+        let n = 1;
+        while (n < maxSamples + 4) n <<= 1;
+        this.buf = new StaticArray<f32>(n);
+        this.mask = n - 1;
+    }
+    @inline write(x: f32): void {
+        unchecked(this.buf[this.w] = x);
+        this.w = (this.w + 1) & this.mask;
+    }
+    /** The sample written `d` samples ago (d >= 1), between samples by cubic Hermite. */
+    @inline read(d: f32): f32 {
+        const i = <i32>Mathf.floor(d);
+        const t = d - <f32>i;
+        const m = this.mask;
+        const b = this.buf;
+        const p = this.w - i;
+        const y0 = unchecked(b[(p + 1) & m]), y1 = unchecked(b[p & m]);
+        const y2 = unchecked(b[(p - 1) & m]), y3 = unchecked(b[(p - 2) & m]);
+        const c1: f32 = 0.5 * (y2 - y0);
+        const c2: f32 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
+        const c3: f32 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+        return ((c3 * t + c2) * t + c1) * t + y1;
+    }
+}
+
+/**
+ * String ensemble chorus in the style of the Solina / Juno BBD ensembles:
+ * per side three modulated delays whose LFOs are a third of a cycle apart,
+ * a slow sweep plus a faster shimmer. Stereo in, stereo out.
+ */
+export class Ensemble {
+    dl: Delay = new Delay(<i32>(0.04 * SR));
+    dr: Delay = new Delay(<i32>(0.04 * SR));
+    slow: f32 = 0;
+    fast: f32 = 0;
+    rateSlow: f32 = 0.55;     // Hz
+    rateFast: f32 = 6.1;      // Hz
+    baseMs: f32 = 9.0;
+    depthSlowMs: f32 = 2.6;
+    depthFastMs: f32 = 0.25;
+    mix: f32 = 0.5;           // 0 dry .. 1 only the chorus
+    left: f32 = 0;
+    right: f32 = 0;
+
+    process(l: f32, r: f32): void {
+        this.dl.write(l);
+        this.dr.write(r);
+        this.slow += this.rateSlow / SR; if (this.slow >= 1.0) this.slow -= 1.0;
+        this.fast += this.rateFast / SR; if (this.fast >= 1.0) this.fast -= 1.0;
+        const ms = SR * 0.001;
+        let wl: f32 = 0, wr: f32 = 0;
+        for (let k = 0; k < 3; k++) {
+            const ph = <f32>k / 3.0;
+            // the right side runs a sixth of a cycle behind: width without pitch wobble in mono
+            const al = TWO_PI * (this.slow + ph), af = TWO_PI * (this.fast + ph);
+            const ar = al + 1.0471976, afr = af + 1.0471976;
+            wl += this.dl.read((this.baseMs + this.depthSlowMs * Mathf.sin(al) + this.depthFastMs * Mathf.sin(af)) * ms);
+            wr += this.dr.read((this.baseMs + this.depthSlowMs * Mathf.sin(ar) + this.depthFastMs * Mathf.sin(afr)) * ms);
+        }
+        const m = this.mix;
+        this.left = l * (1.0 - m) + wl * (m / 3.0) * 1.4;
+        this.right = r * (1.0 - m) + wr * (m / 3.0) * 1.4;
+    }
+}
+
+/**
+ * Ping-pong echo: the first repeat on the left, the next on the right, each
+ * `feedback` quieter, darker and thinner than the one before (tape-like).
+ * Returns the echoes only.
+ */
+export class PingPong {
+    dl: Delay = new Delay(<i32>(2.0 * SR));
+    dr: Delay = new Delay(<i32>(2.0 * SR));
+    lp: OnePole = new OnePole();
+    hp: OnePole = new OnePole();
+    time: f32 = 0.48;     // seconds
+    feedback: f32 = 0.45;
+    left: f32 = 0;
+    right: f32 = 0;
+    constructor() { this.tone(5000, 180); }
+    tone(lowpassHz: f32, highpassHz: f32): void { this.lp.setHz(lowpassHz); this.hp.setHz(highpassHz); }
+
+    process(l: f32, r: f32): void {
+        const d = this.time * SR;
+        const outL = this.dl.read(d);
+        const outR = this.dr.read(d);
+        let x = (l + r) * 0.5 + outR * this.feedback;
+        x = this.lp.next(x);
+        x = x - this.hp.next(x);
+        this.dl.write(x);
+        this.dr.write(outL * this.feedback);
+        this.left = outL;
+        this.right = outR;
+    }
+}

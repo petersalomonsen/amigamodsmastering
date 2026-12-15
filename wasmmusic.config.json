@@ -7,7 +7,7 @@
     },
     {
       "name": "Sonic Dreams (original samples)",
-      "songfilename": "tracks/sonic-dreams/song.js",
+      "songfilename": "tracks/sonic-dreams/song-original.js",
       "synthfilename": "tracks/sonic-dreams/synth-samples.ts"
     }
   ],

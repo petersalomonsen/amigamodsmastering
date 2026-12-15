@@ -15,10 +15,12 @@
 // The piano is faust/mpiano.dsp from the "marble madness" remake.
 
 import { MidiChannel, MidiVoice } from '../../midi/midisynth';
+import { outputline } from '../../mixes/globalimports';
+import { Amigaroom } from '../amigaroom';
 import { ProTrackerEngine } from '../protracker/engine';
 import { MpianoDsp, MpianoEffectDsp } from '../mpiano';
 import {
-    SR, Noise, Saw, Pulse, Sine, SVF, OnePole, Mode, Peak,
+    SR, Noise, Saw, Pulse, Sine, SVF, OnePole, Mode, Peak, Ensemble, PingPong,
     periodToSemis, semisToRatio, dbToGain, decayCoef, smoothCoef,
 } from './dsp';
 
@@ -37,6 +39,17 @@ export const PATCH_SNARE: i32 = 9;
 export const PATCH_REVSNARE: i32 = 10;
 export const NUM_PATCHES: i32 = 11;
 
+// Mix buses: where the instruments go once they are no longer tied to the
+// Amiga's four channels.
+export const BUS_PIANO: i32 = 0;
+export const BUS_STRINGS: i32 = 1;
+export const BUS_LEAD: i32 = 2;
+export const BUS_KICK: i32 = 3;
+export const BUS_SNARE: i32 = 4;
+export const BUS_HIHAT: i32 = 5;
+export const BUS_PERC: i32 = 6;
+export const NUM_BUSES: i32 = 7;
+
 /**
  * What to play for each sample of the module, and how. One shared instance;
  * synth.ts sets it up (see tracks/sonic-dreams/synth.ts).
@@ -50,6 +63,8 @@ export class SynthSetup {
     refHz: StaticArray<f32> = new StaticArray<f32>(NUM_PATCHES);
     /** per patch: seconds a cut note (a new note on the channel) takes to fade */
     release: StaticArray<f32> = new StaticArray<f32>(NUM_PATCHES);
+    /** per patch: the mix bus it plays into (BUS_*) */
+    busForPatch: StaticArray<i32> = new StaticArray<i32>(NUM_PATCHES);
 
     // piano (faust/mpiano.dsp)
     pianoDamping: f32 = 0.6;       // string loss: lower rings longer
@@ -561,34 +576,43 @@ export class SynthChannel extends MidiChannel {
             this.trigger(sample, vol);
         }
         // Paula's volume register belongs to the channel, not the note: a releasing
-        // voice follows it too (the module's echoes re-strike a note at a lower volume)
-        for (let k = 0; k < this.voices2.length; k++) this.voices2[k].volTarget = vol;
+        // voice follows it too, but only down (ProTracker had cut that note off, so its
+        // tail must not come back up with the next note's volume)
+        for (let k = 0; k < this.voices2.length; k++) {
+            const v = this.voices2[k];
+            if (!v.active) continue;
+            if (v === this.current) v.volTarget = vol;
+            else if (vol < v.volTarget) v.volTarget = vol;
+        }
 
-        let l: f32 = 0, r: f32 = 0;
+        // the voices go to their instruments' mix buses (Mixer), at the channel's
+        // volume (CC7) and the -3 dB a centred MIDI channel would have had
+        const g = this.volume * 0.70710678;
+        const buses = mixer.buses;
         let pl: f32 = 0, pr: f32 = 0;
         for (let k = 0; k < this.voices2.length; k++) {
             const v = this.voices2[k];
             if (!v.active) continue;
             v.render(this.hz, this.volSmooth);
-            if (v.patch == PATCH_PIANO) { pl += v.left; pr += v.right; }
-            else { l += v.left; r += v.right; }
+            if (v.patch == PATCH_PIANO) { pl += v.left; pr += v.right; continue; }
+            const bus = buses[s.busForPatch[v.patch]];
+            bus.left += v.left * g;
+            bus.right += v.right * g;
         }
         // the piano body runs all the time so its tail rings out
         this.bodyIn[0] = pl; this.bodyIn[1] = pr;
         this.pianoBody.frame(this.bodyIn, this.bodyOut);
-        l += this.bodyOut[0];
-        r += this.bodyOut[1];
+        const pb = buses[s.busForPatch[PATCH_PIANO]];
+        pb.left += this.bodyOut[0] * g;
+        pb.right += this.bodyOut[1] * g;
 
+        // a sample without a patch: the original Paula voice, on the channel itself
         if (this.paulaMode) {
             const p = e.out[i];
-            l += p; r += p;
+            const pos = this.position;
+            this.signal.left += p * (pos > 0 ? 1.0 - pos : 1.0);
+            this.signal.right += p * (pos < 0 ? 1.0 + pos : 1.0);
         }
-        // stereo position: a balance that keeps the near side at full level
-        const pos = this.position;
-        const gl: f32 = pos > 0 ? 1.0 - pos : 1.0;
-        const gr: f32 = pos < 0 ? 1.0 + pos : 1.0;
-        this.signal.left += l * gl;
-        this.signal.right += r * gr;
     }
 
     /** Set the piano body's chorus from the setup (call after changing it). */
@@ -598,3 +622,78 @@ export class SynthChannel extends MidiChannel {
         this.pianoBody.control();
     }
 }
+
+// ----------------------------------------------------------------- mixer
+
+/** One instrument group in the mix. */
+export class Bus {
+    left: f32 = 0;
+    right: f32 = 0;
+    level: f32 = 1;
+    position: f32 = 0;     // -1 left .. 1 right
+    width: f32 = 1;        // stereo width of the instrument itself: 0 mono, 1 as it plays
+    reverb: f32 = 0;       // send to the reverb
+    delay: f32 = 0;        // send to the echo
+    chorus: Ensemble | null = null;
+
+    /** Put an ensemble chorus on this bus (mix 0..1). */
+    ensemble(mix: f32): Ensemble {
+        const c = new Ensemble();
+        c.mix = mix;
+        this.chorus = c;
+        return c;
+    }
+}
+
+/**
+ * Sums the buses into the app's output line, with one ping-pong echo and one
+ * reverb (faust/amigaroom.dsp, Zita) shared by all of them as sends. Call
+ * process() at the start of postprocess(), before the stereo and master stages.
+ */
+export class Mixer {
+    buses: StaticArray<Bus> = new StaticArray<Bus>(NUM_BUSES);
+    echo: PingPong = new PingPong();
+    room: Amigaroom = new Amigaroom();
+    /** how much of the echo also goes to the reverb */
+    echoToReverb: f32 = 0.35;
+    /** true: only levels, no chorus, position, width, echo or reverb (instrument tests) */
+    dry: bool = false;
+
+    constructor() {
+        for (let i = 0; i < NUM_BUSES; i++) this.buses[i] = new Bus();
+    }
+
+    process(): void {
+        let dl: f32 = 0, dr: f32 = 0, rl: f32 = 0, rr: f32 = 0, el: f32 = 0, er: f32 = 0;
+        for (let i = 0; i < NUM_BUSES; i++) {
+            const b = this.buses[i];
+            let l = b.left, r = b.right;
+            b.left = 0; b.right = 0;
+            if (this.dry) { dl += l * b.level; dr += r * b.level; continue; }
+            const c = b.chorus;
+            if (c !== null) { c.process(l, r); l = c.left; r = c.right; }
+            const m = (l + r) * 0.5;
+            const sd = (l - r) * 0.5 * b.width;
+            const pos = b.position;
+            l = (m + sd) * (pos > 0 ? 1.0 - pos : 1.0) * b.level;
+            r = (m - sd) * (pos < 0 ? 1.0 + pos : 1.0) * b.level;
+            dl += l; dr += r;
+            rl += l * b.reverb; rr += r * b.reverb;
+            el += l * b.delay; er += r * b.delay;
+        }
+        const echo = this.echo;
+        echo.process(el, er);
+        dl += echo.left; dr += echo.right;
+        rl += echo.left * this.echoToReverb; rr += echo.right * this.echoToReverb;
+        // Amigaroom gives dry + wet x reverb: the return is what it adds
+        const room = this.room;
+        room.process(rl, rr);
+        dl += room.signal.left - rl;
+        dr += room.signal.right - rr;
+        outputline.left += dl;
+        outputline.right += dr;
+    }
+}
+
+/** The one mixer all SynthChannels play into. */
+export const mixer = new Mixer();

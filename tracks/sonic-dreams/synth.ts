@@ -4,27 +4,27 @@
 // engine.ts runs the replayer), but each tracker channel is a SynthChannel
 // (faust/synth/voices.ts): it takes the note, pitch and volume the replayer
 // gives Paula and plays a synthesised instrument at the full sample rate.
-// The four tracker channels are MIDI channels 0-3, so the app's volume, mute
-// and solo work per channel. synth-samples.ts is the same song on the original
-// 8-bit samples, for comparison.
+// The four tracker channels are MIDI channels 0-3 (the app's volume per channel
+// works). Each instrument then plays into its own mix bus, so it gets its own
+// place in the stereo field, chorus, and sends to one echo and one reverb,
+// instead of sharing the Amiga's hard-panned channels. synth-samples.ts is the
+// same song on the original 8-bit samples, for comparison.
 import { midichannels, Mastering } from '../mixes/globalimports';
 import { ProTrackerEngine } from '../faust/protracker/engine';
 import { SAMPLE_DATA, SAMPLE_INFO } from '../faust/protracker/samples/sonicdreams';
 import {
-    SynthSetup, SynthChannel,
+    SynthSetup, SynthChannel, mixer,
+    BUS_PIANO, BUS_STRINGS, BUS_LEAD, BUS_KICK, BUS_SNARE, BUS_HIHAT, BUS_PERC,
     PATCH_PIANO, PATCH_KICK, PATCH_STRINGS_MAJ, PATCH_STRINGS_MIN, PATCH_SYNTH, PATCH_SYNTH_HI,
     PATCH_HIHAT, PATCH_BOOGIE, PATCH_SNARE, PATCH_REVSNARE,
 } from '../faust/synth/voices';
-import { Amigastereo } from '../faust/amigastereo';
-import { Amigaroom } from '../faust/amigaroom';
 
 const engine = new ProTrackerEngine(SAMPLE_DATA, SAMPLE_INFO);
 const setup = new SynthSetup();
-const stereo = new Amigastereo();
-const room = new Amigaroom();
 const mastering = new Mastering();
 
-// Where each tracker channel sits, -1 left .. 1 right (the Amiga: -1 1 1 -1).
+// Where a tracker channel sits if it plays an original sample (none does now):
+// -1 left .. 1 right, the Amiga's L R R L.
 const POSITION: StaticArray<f32> = [-0.6, 0.6, 0.6, -0.6];
 
 export function initializeMidiSynth(): void {
@@ -83,13 +83,59 @@ export function initializeMidiSynth(): void {
         ch.reverb = 0.0;   // the room below replaces the app's built-in reverb send
     }
 
-    stereo.width = 0.8;    // 1 = as positioned above, 0 = mono
+    // ---- the mix: instrument -> bus
+    setup.busForPatch[PATCH_PIANO] = BUS_PIANO;
+    setup.busForPatch[PATCH_STRINGS_MAJ] = BUS_STRINGS;
+    setup.busForPatch[PATCH_STRINGS_MIN] = BUS_STRINGS;
+    setup.busForPatch[PATCH_SYNTH] = BUS_LEAD;
+    setup.busForPatch[PATCH_SYNTH_HI] = BUS_LEAD;
+    setup.busForPatch[PATCH_KICK] = BUS_KICK;
+    setup.busForPatch[PATCH_SNARE] = BUS_SNARE;
+    setup.busForPatch[PATCH_HIHAT] = BUS_HIHAT;
+    setup.busForPatch[PATCH_BOOGIE] = BUS_PERC;
+    setup.busForPatch[PATCH_REVSNARE] = BUS_PERC;
 
-    room.wet = 0.2;
-    room.decay = 2.2;
+    // position -1 left .. 1 right; width of the instrument's own stereo;
+    // reverb / delay: send levels
+    const piano = mixer.buses[BUS_PIANO];
+    piano.width = 0.9;
+    piano.reverb = 0.35;
+    piano.delay = 0.5;          // the module's hand-made echoes (taken out of song.js) were about -6 dB each
+
+    const strings = mixer.buses[BUS_STRINGS];
+    strings.ensemble(0.45);     // the classic string-machine chorus
+    strings.reverb = 0.4;
+
+    const lead = mixer.buses[BUS_LEAD];
+    const leadChorus = lead.ensemble(0.2);
+    leadChorus.depthSlowMs = 1.2;
+    leadChorus.depthFastMs = 0.0;
+    lead.position = 0.15;
+    lead.reverb = 0.25;
+    lead.delay = 0.12;
+
+    mixer.buses[BUS_KICK].reverb = 0.04;
+    mixer.buses[BUS_SNARE].reverb = 0.18;
+    const hihat = mixer.buses[BUS_HIHAT];
+    hihat.position = 0.35;
+    hihat.reverb = 0.12;
+    const perc = mixer.buses[BUS_PERC];
+    perc.position = -0.3;
+    perc.reverb = 0.2;
+
+    // one echo: 24 ticks = 0.48 s, the module's own echo time
+    mixer.echo.time = 0.48;
+    mixer.echo.feedback = 0.5;
+    mixer.echoToReverb = 0.35;
+
+    // one reverb: a medium hall
+    mixer.room.wet = 1.0;       // the return level; the buses set how much goes in
+    mixer.room.decay = 2.4;
+    mixer.room.predelay = 25;
+    mixer.room.damping = 6000;
 
     // --- mastering: set by auto_master / the mastering specialist (probe_mix measures the result) ---
-    mastering.gainDb = -1.4;
+    mastering.gainDb = -3.0;
     mastering.lowMonoHz = 120;
     mastering.limiterCeilingDb = -2.2;
     mastering.lowThresholdDb = -12.0;   // gentle glue: 1.5:1 from -12 dB, slow enough not to pump
@@ -103,7 +149,6 @@ export function initializeMidiSynth(): void {
 }
 
 export function postprocess(): void {
-    stereo.processOutputline();
-    room.processOutputline();
+    mixer.process();
     mastering.processOutputline();
 }

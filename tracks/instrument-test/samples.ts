@@ -1,5 +1,7 @@
-// The mix and master for one track. The four Paula voices are MIDI channels
-// 0-3, so the app's volume (CC7), pan (CC10), mute and solo work per voice.
+// Sonic Dreams on the module's original 8-bit samples (the Paula emulation),
+// for comparing with synth.ts, where every sample is a real-time synth voice.
+// The four Paula voices are MIDI channels 0-3, so the app's volume (CC7),
+// pan (CC10), mute and solo work per voice.
 import { midichannels, outputline, Mastering } from '../mixes/globalimports';
 import { ProTrackerEngine, PaulaChannel, INTERP_SINC } from '../faust/protracker/engine';
 import { SAMPLE_DATA, SAMPLE_INFO } from '../faust/protracker/samples/sonicdreams';
@@ -40,7 +42,7 @@ export function initializeMidiSynth(): void {
     room.decay = 2.0;
 
     // --- mastering: set by auto_master / the mastering specialist (probe_mix measures the result) ---
-    mastering.gainDb = 0.0;
+    mastering.gainDb = -1.0;
     mastering.lowMonoHz = 120;
     mastering.limiterCeilingDb = -2.2;
     mastering.lowThresholdDb = -12.0;   // gentle glue: 1.5:1 from -12 dB, slow enough not to pump

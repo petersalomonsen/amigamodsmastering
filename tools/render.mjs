@@ -2,7 +2,7 @@
 // Render a track offline through the same song compiler, AssemblyScript build
 // and wasm render loop the WebAssembly Music app uses, and write a WAV.
 //
-//   node tools/render.mjs comp-test [out.wav] [--tail 0] [--synth other-synth.ts] [--target streaming|apple|club] [--auto [--max-gr 3]]
+//   node tools/render.mjs comp-test [out.wav] [--tail 0] [--synth other-synth.ts] [--song other-song.js] [--target streaming|apple|club] [--auto [--max-gr 3]]
 //
 // Needs a checkout of the app: JAVASCRIPTMUSIC=/path/to/javascriptmusic
 // (default: ../javascriptmusic next to this repo).
@@ -42,7 +42,8 @@ walk(path.join(root, 'faust'));
 
 const target = resolveTarget({ target: opt('target', 'streaming') });
 let t = Date.now();
-const events = await compileSong(fs.readFileSync(path.join(root, 'tracks', id, 'song.js'), 'utf8'));
+const songPath = opt('song', path.join(root, 'tracks', id, 'song.js'));   // --song: another sequence
+const events = await compileSong(fs.readFileSync(songPath, 'utf8'));
 console.error(`song: ${events.length} events in ${Date.now() - t} ms`);
 
 async function renderAndMeasure(synthSource) {

@@ -10,8 +10,8 @@
 //   python tools/compare.py renders/test-samples.wav renders/test-synth.wav   [--scan]
 //
 // The two mixes are written here too, from tracks/sonic-dreams/synth.ts and
-// synth-samples.ts with the effects and master taken out and every channel in
-// the centre, so only the instruments differ.
+// synth-samples.ts with the effects and master taken out (mixer.dry) and every
+// channel in the centre, so only the instruments differ.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -56,7 +56,8 @@ fs.writeFileSync(path.join(dir, 'song.js'), song);
 const raw = (src) => src
     .replace(/const POSITION: StaticArray<f32> = \[[^\]]*\];/, 'const POSITION: StaticArray<f32> = [0, 0, 0, 0];')
     .replace(/const PAN: StaticArray<u8> = \[[^\]]*\];/, 'const PAN: StaticArray<u8> = [64, 64, 64, 64];')
-    .replace(/\n\s+(stereo|air|room|mastering)\.processOutputline\(\);/g, '');
+    .replace(/\n\s+(stereo|air|room|mastering)\.processOutputline\(\);/g, '')
+    .replace('mixer.process();', 'mixer.dry = true;\n    mixer.process();');
 const track = path.join(root, 'tracks', 'sonic-dreams');
 fs.writeFileSync(path.join(dir, 'synth.ts'), raw(fs.readFileSync(path.join(track, 'synth.ts'), 'utf8')));
 fs.writeFileSync(path.join(dir, 'samples.ts'), raw(fs.readFileSync(path.join(track, 'synth-samples.ts'), 'utf8')));
