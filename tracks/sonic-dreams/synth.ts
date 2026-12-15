@@ -142,7 +142,7 @@ export function initializeMidiSynth(): void {
     // reverb / delay: send levels
     const piano = mixer.buses[BUS_PIANO];
     piano.width = 0.9;
-    piano.reverb = 0.35;
+    piano.reverb = 0.7;
     piano.delay = 0.5;          // the module's hand-made echoes (taken out of song.js) were about -6 dB each
 
     const strings = mixer.buses[BUS_STRINGS];
@@ -150,12 +150,12 @@ export function initializeMidiSynth(): void {
     strings.reverb = 0.4;
 
     const lead = mixer.buses[BUS_LEAD];
-    const leadChorus = lead.ensemble(0.2);
+    const leadChorus = lead.ensemble(0.3);
     leadChorus.depthSlowMs = 1.2;
     leadChorus.depthFastMs = 0.0;
     lead.position = 0.15;
-    lead.reverb = 0.25;
-    lead.delay = 0.12;
+    lead.reverb = 0.40;
+    lead.delay = 0.42;
 
     mixer.buses[BUS_KICK].reverb = 0.12;
     mixer.buses[BUS_SNARE].reverb = 0.18;
