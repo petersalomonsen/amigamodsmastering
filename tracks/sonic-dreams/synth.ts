@@ -40,6 +40,9 @@ export function initializeMidiSynth(): void {
     setup.patchForSample[0x09] = PATCH_REVSNARE;      // assbackwd
     setup.patchForSample[0x0A] = PATCH_SYNTH_HI;      // korg15.hi
 
+    // the string pads: bowed waveguide strings (true) or detuned saws (false)
+    setup.stringsBowed = true;
+
     // the pitch tracker note C-2 plays, measured on each sample and put on A = 440 Hz
     setup.refHz[PATCH_PIANO] = 130.81;        // C3
     setup.refHz[PATCH_STRINGS_MAJ] = 261.63;  // chord root C4
@@ -55,8 +58,8 @@ export function initializeMidiSynth(): void {
     // level per instrument, matched to the sample at the same volume
     setup.gain[PATCH_PIANO] = 1.0;
     setup.gain[PATCH_KICK] = 1.14;
-    setup.gain[PATCH_STRINGS_MAJ] = 1.05;
-    setup.gain[PATCH_STRINGS_MIN] = 1.03;
+    setup.gain[PATCH_STRINGS_MAJ] = setup.stringsBowed ? 1.11 : 1.05;
+    setup.gain[PATCH_STRINGS_MIN] = setup.stringsBowed ? 1.07 : 1.03;
     setup.gain[PATCH_SYNTH] = 0.9;
     setup.gain[PATCH_SYNTH_HI] = 0.9;
     setup.gain[PATCH_HIHAT] = 0.86;
@@ -135,7 +138,7 @@ export function initializeMidiSynth(): void {
     mixer.room.damping = 6000;
 
     // --- mastering: set by auto_master / the mastering specialist (probe_mix measures the result) ---
-    mastering.gainDb = -3.0;
+    mastering.gainDb = -2.7;
     mastering.lowMonoHz = 120;
     mastering.limiterCeilingDb = -2.2;
     mastering.lowThresholdDb = -12.0;   // gentle glue: 1.5:1 from -12 dB, slow enough not to pump

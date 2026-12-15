@@ -24,13 +24,13 @@ Both are mastered to about -14 LUFS.
 |---|---|---|---|
 | 01 | `ST-13:fpiano5` | acoustic piano | Stiff-string waveguide with a hammer and a body (`faust/mpiano.dsp`, from the Marble Madness remake). The sample's partials are stretched like a real piano string (B ≈ 1.2·10⁻⁴ at C3), so `dispersion` is set to 4. A key-tracked bell at partial 9.5 gives the sample's colour. |
 | 02 | `ST-20:acidbd01` | kick | sine swept 206 → 56 Hz, a click, a 180 Hz knock, light drive |
-| 03 | `maj.strpad.u110` | string pad, C major chord | The sample is a whole chord (G3 C4 E4 G4, measured): 4 notes × 3 detuned PolyBLEP saws, spread in stereo, low-pass following the chord |
+| 03 | `maj.strpad.u110` | string pad, C major chord | The sample is a whole chord (G3 C4 E4 G4, measured). Played by a small bowed section: per chord note two bowed waveguide strings (left, right), each with its own detuning, vibrato and drift, through a violin-family body; the module's volume swells press the bow harder. `setup.stringsBowed = false` gives the earlier version: 3 detuned PolyBLEP saws per note |
 | 04 | `min.strpad.u110` | string pad, C minor chord | the same, with E♭4 |
 | 05 | `korg15.long` | analog-style synth | 2 detuned saws and an octave saw through a resonant SVF low-pass whose cutoff swells slowly, like the sample |
 | 0A | `korg15.hi` | the same synth, an octave up | |
 | 06 | `ST-20:hihatcl-boss` | hi-hat | 6 square waves at the classic metallic ratios + noise, band-passed |
 | 07 | `ST-06:Boogieeffect` | metallic noise hit | band-passed noise and three modes (424, 476, 3170 Hz) from the sample's spectrum |
-| 08 | `ST-20:assnare4` | snare | three drum modes (100, 205, 320 Hz) and band-passed noise |
+| 08 | `ST-20:assnare4` | snare | three drum modes (100, 205, 320 Hz) and band-passed noise: a short hit (the noise halves in ~20 ms), then the long tail from there |
 | 09 | `assbackwd` | reverse snare | noise and body with a rising envelope that stops at the sample's length |
 
 Notes on the approach:

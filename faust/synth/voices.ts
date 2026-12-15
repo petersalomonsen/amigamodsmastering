@@ -20,7 +20,7 @@ import { Amigaroom } from '../amigaroom';
 import { ProTrackerEngine } from '../protracker/engine';
 import { MpianoDsp, MpianoEffectDsp } from '../mpiano';
 import {
-    SR, Noise, Saw, Pulse, Sine, SVF, OnePole, Mode, Peak, Ensemble, PingPong,
+    SR, Noise, Saw, Pulse, Sine, SVF, OnePole, Mode, Peak, Ensemble, PingPong, Delay,
     periodToSemis, semisToRatio, dbToGain, decayCoef, smoothCoef,
 } from './dsp';
 
@@ -86,6 +86,13 @@ export class SynthSetup {
     pianoToneDb: f32 = 9.0;
 
     // strings (U-110 string pad chords)
+    stringsBowed: bool = false;    // true: bowed waveguide strings (BowedStringsVoice); false: saws (StringsVoice)
+    bowPressure: f32 = 0.35;       // bow force at full volume: higher = grittier, brighter
+    bowPressureFromVolume: f32 = 0.6;   // how much the volume swells press the bow harder
+    bowPosition: f32 = 0.127;      // where the bow sits on the string (STK's default)
+    bowVibratoCents: f32 = 9.0;
+    bowVibratoHz: f32 = 5.2;
+    bowDetuneCents: f32 = 4.0;     // between the two players on each note
     stringsDetuneCents: f32 = 4.0;
     stringsCutoff: f32 = 7.5;      // x the chord's root
     stringsAttack: f32 = 0.008;
@@ -314,6 +321,152 @@ export class StringsVoice extends Voice {
 }
 
 /**
+ * One bowed string: a digital waveguide in two halves, neck side and bridge
+ * side, with the bow between them (after Smith, and Cook's STK `Bowed`). Each
+ * sample the bow table decides how much the bow drags the string along: the
+ * stick-slip of a real bow, so the tone builds up and roughens with pressure.
+ */
+export class BowedString {
+    neck: Delay = new Delay(<i32>(SR / 30.0));
+    bridge: Delay = new Delay(<i32>(SR / 30.0 * 0.3));
+    loss: OnePole = new OnePole();
+    neckOut: f32 = 0;
+    bridgeOut: f32 = 0;
+    neckLen: f32 = 100;
+    bridgeLen: f32 = 20;
+    out: f32 = 0;
+
+    lossDelay: f32 = 0;   // the loss filter's delay at low frequencies, in samples
+
+    constructor() {
+        this.loss.setHz(4000);   // with the 0.95 below: enough loss that the low strings stay in one
+                                 // vibration (less, and they jump to a louder one after a second or two)
+        const p: f32 = 1.0 - this.loss.a;
+        this.lossDelay = p / (1.0 - p);
+    }
+
+    tune(hz: f32, beta: f32): void {
+        // the loop is both delays plus the loss filter
+        const base = Mathf.max(8.0, SR / hz - this.lossDelay);
+        this.bridgeLen = Mathf.max(2.0, base * beta);
+        this.neckLen = Mathf.max(2.0, base - this.bridgeLen);
+    }
+
+    /** bowVel: the bow's speed; slope: from the bow pressure (5 - 4 x pressure in STK). */
+    @inline tick(bowVel: f32, slope: f32, vibrato: f32): f32 {
+        const bridgeRefl = -this.loss.next(this.bridgeOut) * 0.95;
+        const nutRefl = -this.neckOut;
+        const stringVel = bridgeRefl + nutRefl;
+        const dv = bowVel - stringVel;
+        // STK BowTable: (|dv x slope| + 0.75)^-4, at most 1
+        let b = Mathf.abs(dv * slope) + 0.75;
+        b = b * b; b = 1.0 / (b * b);
+        if (b > 1.0) b = 1.0;
+        const nv = dv * b;
+        this.neck.write(bridgeRefl + nv);
+        this.bridge.write(nutRefl + nv);
+        this.neckOut = this.neck.read(this.neckLen * vibrato);
+        this.bridgeOut = this.bridge.read(this.bridgeLen);
+        this.out = this.bridgeOut;
+        return this.bridgeOut;
+    }
+}
+
+/**
+ * The string pad chord as a small bowed section: per chord note two players
+ * (left and right), each a BowedString with its own detuning, vibrato and
+ * drift, then a violin-family body (air, wood and bridge resonances).
+ */
+export class BowedStringsVoice extends Voice {
+    intervals: StaticArray<f32> = new StaticArray<f32>(4);
+    levels: StaticArray<f32> = new StaticArray<f32>(4);
+    strings: StaticArray<BowedString> = new StaticArray<BowedString>(8);
+    vib: StaticArray<f32> = new StaticArray<f32>(8);      // vibrato phases
+    vibRate: StaticArray<f32> = new StaticArray<f32>(8);
+    drift: StaticArray<f32> = new StaticArray<f32>(8);    // slow random pitch drift, cents
+    driftTarget: StaticArray<f32> = new StaticArray<f32>(8);
+    detune: StaticArray<f32> = new StaticArray<f32>(8);
+    bodyL: StaticArray<Peak> = new StaticArray<Peak>(3);
+    bodyR: StaticArray<Peak> = new StaticArray<Peak>(3);
+    lpL: SVF = new SVF();
+    lpR: SVF = new SVF();
+    hpL: SVF = new SVF();
+    hpR: SVF = new SVF();
+    bow: f32 = 0;          // bow speed envelope
+    lastHz: f32 = 0;
+    noise: Noise;
+
+    constructor(setup: SynthSetup, patch: i32, minor: bool, seed: u32) {
+        super(setup, patch);
+        this.noise = new Noise(seed);
+        this.intervals[0] = -5; this.levels[0] = dbToGain(0);
+        this.intervals[1] = 0; this.levels[1] = dbToGain(minor ? -1 : -3);
+        this.intervals[2] = minor ? 3 : 4; this.levels[2] = dbToGain(minor ? -3 : -2);
+        this.intervals[3] = 7; this.levels[3] = dbToGain(-3);
+        for (let i = 0; i < 8; i++) this.strings[i] = new BowedString();
+        // body: air resonance and wood (low, warm), a little bridge hill
+        const f: StaticArray<f32> = [230, 470, 2600];
+        const g: StaticArray<f32> = [8, 2, 1];
+        const q: StaticArray<f32> = [1, 2, 1];
+        for (let i = 0; i < 3; i++) {
+            const a = new Peak(); a.set(f[i], q[i], g[i]); this.bodyL[i] = a;
+            const b = new Peak(); b.set(f[i] * 1.04, q[i], g[i]); this.bodyR[i] = b;
+        }
+        this.lpL.set(4200, 0.6); this.lpR.set(4200, 0.6);
+        this.hpL.set(110, 0.7); this.hpR.set(110, 0.7);
+    }
+
+    start(hz: f32, vol: f32): void {
+        const s = this.setup;
+        for (let i = 0; i < 8; i++) {
+            this.vib[i] = (this.noise.next() + 1.0) * 0.5;
+            this.vibRate[i] = s.bowVibratoHz * (0.85 + 0.15 * this.noise.next() + 0.15);
+            this.drift[i] = this.noise.next() * 3.0;
+            this.driftTarget[i] = this.noise.next() * 3.0;
+            this.detune[i] = (i & 1) == 0 ? -s.bowDetuneCents * 0.5 : s.bowDetuneCents * 0.5;
+        }
+        this.bow = 0;
+        this.lastHz = 0;
+    }
+
+    stop(): void { }
+
+    frame(hz: f32): void {
+        const s = this.setup;
+        if (hz != this.lastHz || (this.t & 63) == 0) {
+            // retune every 64 frames: pitch, detuning and the slow drift
+            this.lastHz = hz;
+            for (let i = 0; i < 8; i++) {
+                this.drift[i] += (this.driftTarget[i] - this.drift[i]) * 0.002;
+                if ((this.t & 16383) == 0) this.driftTarget[i] = this.noise.next() * 3.0;
+                const cents = this.detune[i] + this.drift[i];
+                const f = hz * semisToRatio(this.intervals[i >> 1] + cents * 0.01);
+                this.strings[i].tune(f, s.bowPosition);
+            }
+        }
+        // the bow: up to speed in ~20 ms; pressure follows the volume (the module's swells)
+        this.bow += (1.0 - this.bow) * 0.0012;
+        const pressure: f32 = s.bowPressure * (1.0 - s.bowPressureFromVolume + s.bowPressureFromVolume * this.vol);
+        const slope: f32 = 5.0 - 4.0 * pressure;
+        const bowVel: f32 = 0.2 * this.bow;
+        let l: f32 = 0, r: f32 = 0;
+        const vd: f32 = s.bowVibratoCents * 0.000578;   // cents -> delay ratio (ln 2 / 1200)
+        for (let i = 0; i < 8; i++) {
+            let ph = this.vib[i] + this.vibRate[i] / SR;
+            if (ph >= 1.0) ph -= 1.0;
+            this.vib[i] = ph;
+            // vibrato fades in over the first half second, like a player
+            const depth: f32 = vd * Mathf.min(1.0, <f32>this.t / (0.5 * SR));
+            const y = this.strings[i].tick(bowVel, slope, 1.0 + depth * Mathf.sin(ph * 6.2831853)) * this.levels[i >> 1];
+            if ((i & 1) == 0) l += y; else r += y;
+        }
+        for (let i = 0; i < 3; i++) { l = this.bodyL[i].next(l); r = this.bodyR[i].next(r); }
+        this.left = this.hpL.hp(this.lpL.lp(l)) * 0.5;
+        this.right = this.hpR.hp(this.lpR.lp(r)) * 0.5;
+    }
+}
+
+/**
  * The korg15 synth: two detuned saws and a saw an octave up through a
  * resonant low-pass that slowly swells, as the sampled patch does.
  */
@@ -401,10 +554,11 @@ export class DrumVoice extends Voice {
             for (let i = 0; i < 6; i++) this.metal[i].phase = (this.noise.next() + 1.0) * 0.5;
             this.length = <i32>(0.1 / r * SR);
         } else if (p == PATCH_SNARE) {
-            this.ampCoef = decayCoef(1.6);
-            this.m1.set(205 * r, 0.9);
-            this.m2.set(320 * r, 0.5);
-            this.m3.set(100 * r, 0.5);
+            this.ampCoef = decayCoef(1.6);       // the long tail
+            this.bodyCoef = decayCoef(0.06);     // the hit: half the noise is gone in ~20 ms
+            this.m1.set(205 * r, 0.4);
+            this.m2.set(320 * r, 0.2);
+            this.m3.set(100 * r, 0.25);
             this.bp.set(3200 * r, 0.5);
             this.hp.set(500 * r, 0.7);
             this.lp.set(6000, 0.6);
@@ -462,8 +616,10 @@ export class DrumVoice extends Voice {
             const imp: f32 = t == 0 ? 1.0 : 0.0;
             const body = this.m1.next(imp) * 0.012 + this.m2.next(imp) * 0.006 + this.m3.next(imp) * 0.008;
             const n = this.lp.lp(this.hp.hp(this.bp.bp(this.noise.next())));
-            y = body + n * 1.6 * this.ampEnv;
+            // a short hit, then the tail from half its level
+            y = body + n * 1.6 * (0.62 * this.ampEnv + 0.38 * this.bodyEnv);
             this.ampEnv *= this.ampCoef;
+            this.bodyEnv *= this.bodyCoef;
         } else if (p == PATCH_REVSNARE) {
             const nz = this.noise.next();
             const n = this.lp.lp(this.hp.hp(this.bp.bp(nz)));
@@ -532,6 +688,8 @@ export class SynthChannel extends MidiChannel {
                 const seed = <u32>(index * 7919 + p * 131 + k * 17 + 1);
                 let voice: Voice;
                 if (p == PATCH_PIANO) voice = new PianoVoice(setup, p);
+                else if (p == PATCH_STRINGS_MAJ && setup.stringsBowed) voice = new BowedStringsVoice(setup, p, false, seed);
+                else if (p == PATCH_STRINGS_MIN && setup.stringsBowed) voice = new BowedStringsVoice(setup, p, true, seed);
                 else if (p == PATCH_STRINGS_MAJ) voice = new StringsVoice(setup, p, false, seed);
                 else if (p == PATCH_STRINGS_MIN) voice = new StringsVoice(setup, p, true, seed);
                 else if (p == PATCH_SYNTH || p == PATCH_SYNTH_HI) voice = new SynthVoice(setup, p, seed);
