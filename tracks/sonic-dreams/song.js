@@ -55,6 +55,25 @@
 
 setBPM(60); // one beat = one second: tempo comes from the Fxx commands in the patterns
 
+// The instrument list (the app's dropdown, for playing along on a MIDI keyboard):
+// MIDI channels 0-3 are the four tracker channels (the module plays them), then
+// one channel per instrument (synth.ts, LiveChannel). Drums play at the
+// module's pitch on middle C (C4).
+addInstrument('tracker 1');
+addInstrument('tracker 2');
+addInstrument('tracker 3');
+addInstrument('tracker 4');
+addInstrument('piano');
+addInstrument('kick');
+addInstrument('strings major');
+addInstrument('strings minor');
+addInstrument('korg synth');
+addInstrument('korg synth hi');
+addInstrument('hihat');
+addInstrument('boogie');
+addInstrument('snare');
+addInstrument('reverse snare');
+
 const samples = {
     0x01: "ST-13:fpiano5",
     0x02: "ST-20:acidbd01",

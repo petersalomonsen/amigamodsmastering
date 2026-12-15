@@ -13,7 +13,7 @@ import { midichannels, Mastering } from '../mixes/globalimports';
 import { ProTrackerEngine } from '../faust/protracker/engine';
 import { SAMPLE_DATA, SAMPLE_INFO } from '../faust/protracker/samples/sonicdreams';
 import {
-    SynthSetup, SynthChannel, mixer,
+    SynthSetup, SynthChannel, mixer, newLiveChannel, NUM_PATCHES,
     BUS_PIANO, BUS_STRINGS, BUS_LEAD, BUS_KICK, BUS_SNARE, BUS_HIHAT, BUS_PERC,
     PATCH_PIANO, PATCH_KICK, PATCH_STRINGS_MAJ, PATCH_STRINGS_MIN, PATCH_SYNTH, PATCH_SYNTH_HI,
     PATCH_HIHAT, PATCH_BOOGIE, PATCH_SNARE, PATCH_REVSNARE,
@@ -84,6 +84,17 @@ export function initializeMidiSynth(): void {
         ch.applyPianoBody();
         ch.volume = 1.0;
         ch.reverb = 0.0;   // the room below replaces the app's built-in reverb send
+    }
+
+    // ---- the instruments to play live from a MIDI keyboard: MIDI channels 4..13,
+    // one per patch, in the order of addInstrument() in song.js (after the four
+    // tracker channels). They play into the same buses as in the song.
+    const LIVE_POLYPHONY: StaticArray<i32> = [0, 8, 4, 4, 4, 6, 6, 4, 4, 4, 4];   // per patch
+    for (let p = 1; p < NUM_PATCHES; p++) {
+        const live = newLiveChannel(setup, p, LIVE_POLYPHONY[p]);
+        live.volume = 1.0;
+        live.reverb = 0.0;
+        midichannels[3 + p] = live;
     }
 
     // ---- the mix: instrument -> bus

@@ -654,6 +654,114 @@ class DisplayVoice extends MidiVoice {
 
 const VOICES_PER_PATCH: i32 = 2;
 
+/** A synth voice for a patch (the one place that says which class plays what). */
+export function makeVoice(setup: SynthSetup, p: i32, seed: u32): Voice {
+    if (p == PATCH_PIANO) return new PianoVoice(setup, p);
+    if (p == PATCH_STRINGS_MAJ && setup.stringsBowed) return new BowedStringsVoice(setup, p, false, seed);
+    if (p == PATCH_STRINGS_MIN && setup.stringsBowed) return new BowedStringsVoice(setup, p, true, seed);
+    if (p == PATCH_STRINGS_MAJ) return new StringsVoice(setup, p, false, seed);
+    if (p == PATCH_STRINGS_MIN) return new StringsVoice(setup, p, true, seed);
+    if (p == PATCH_SYNTH || p == PATCH_SYNTH_HI) return new SynthVoice(setup, p, seed);
+    return new DrumVoice(setup, p, seed);
+}
+
+function isDrum(p: i32): bool {
+    return p == PATCH_KICK || p == PATCH_HIHAT || p == PATCH_BOOGIE || p == PATCH_SNARE || p == PATCH_REVSNARE;
+}
+
+/**
+ * One key of a LiveChannel: a synth voice played from a MIDI note. It
+ * renders into its channel's signal (so the app's voice stealing can
+ * crossfade it); the channel moves that into the instrument's mix bus.
+ */
+class LiveVoice extends MidiVoice {
+    v: Voice;
+    hz: f32 = 0;
+    volSmooth: f32 = smoothCoef(0.003);
+
+    constructor(channel: MidiChannel, v: Voice) {
+        super(channel);
+        this.v = v;
+    }
+
+    noteon(note: u8, velocity: u8): void {
+        super.noteon(note, velocity);
+        const p = this.v.patch;
+        // melodic: equal temperament, A4 = 440 Hz; drums: middle C (60) plays them
+        // as the module does, each semitone up or down tunes the drum by one
+        const semis = <f32>note - (isDrum(p) ? 60.0 : 69.0);
+        this.hz = (isDrum(p) ? 1.0 : 440.0) * Mathf.pow(2.0, semis / 12.0);
+        this.v.trigger(this.hz, <f32>velocity / 127.0);
+    }
+
+    noteoff(): void {
+        super.noteoff();
+        // a drum plays its whole hit; everything else releases as in the song
+        if (!isDrum(this.v.patch)) this.v.release();
+    }
+
+    isDone(): boolean {
+        return !this.v.active;
+    }
+
+    nextframe(): void {
+        const v = this.v;
+        if (!v.active) return;
+        v.render(this.hz, this.volSmooth);
+        this.channel.signal.add(v.left, v.right);
+    }
+}
+
+// for LiveChannel's voice factory, which runs inside MidiChannel's constructor
+let liveSetup: SynthSetup | null = null;
+let livePatch: i32 = 0;
+
+/** A LiveChannel for `patch` with `polyphony` keys. */
+export function newLiveChannel(setup: SynthSetup, patch: i32, polyphony: i32): LiveChannel {
+    liveSetup = setup;
+    livePatch = patch;
+    return new LiveChannel(setup, patch, polyphony);
+}
+
+/**
+ * One patch to play live from a MIDI keyboard (its own MIDI channel, after the
+ * four tracker channels; song.js lists them with addInstrument). It plays into
+ * the same mix bus as in the song, so it gets the same chorus, echo and reverb.
+ */
+export class LiveChannel extends MidiChannel {
+    setup: SynthSetup;
+    patch: i32;
+    pianoBody: MpianoEffectDsp = new MpianoEffectDsp();
+    bodyIn: StaticArray<f32> = new StaticArray<f32>(2);
+    bodyOut: StaticArray<f32> = new StaticArray<f32>(2);
+
+    /** Use newLiveChannel: the voices are made before this constructor's body runs. */
+    constructor(setup: SynthSetup, patch: i32, polyphony: i32) {
+        super(polyphony, (channel: MidiChannel, k: i32) => new LiveVoice(channel,
+            makeVoice(liveSetup as SynthSetup, livePatch, <u32>(0x51ED + k * 977 + livePatch * 31))));
+        this.setup = setup;
+        this.patch = patch;
+        this.pianoBody.init(<i32>SR);
+        this.pianoBody.fHslider0 = setup.pianoChorus;
+        this.pianoBody.fHslider1 = 0.36;
+        this.pianoBody.control();
+    }
+
+    preprocess(): void {
+        let l = this.signal.left, r = this.signal.right;
+        if (this.patch == PATCH_PIANO) {
+            this.bodyIn[0] = l; this.bodyIn[1] = r;
+            this.pianoBody.frame(this.bodyIn, this.bodyOut);
+            l = this.bodyOut[0]; r = this.bodyOut[1];
+        }
+        const g = this.volume * 0.70710678;
+        const bus = mixer.buses[this.setup.busForPatch[this.patch]];
+        bus.left += l * g;
+        bus.right += r * g;
+        this.signal.clear();
+    }
+}
+
 /**
  * One tracker channel played by synth voices. Like PaulaChannel it is a MIDI
  * channel, so the app's volume, pan, mute and solo work per tracker channel,
@@ -685,16 +793,7 @@ export class SynthChannel extends MidiChannel {
         const v = new StaticArray<Voice>(NUM_PATCHES * VOICES_PER_PATCH);
         for (let p = 0; p < NUM_PATCHES; p++) {
             for (let k = 0; k < VOICES_PER_PATCH; k++) {
-                const seed = <u32>(index * 7919 + p * 131 + k * 17 + 1);
-                let voice: Voice;
-                if (p == PATCH_PIANO) voice = new PianoVoice(setup, p);
-                else if (p == PATCH_STRINGS_MAJ && setup.stringsBowed) voice = new BowedStringsVoice(setup, p, false, seed);
-                else if (p == PATCH_STRINGS_MIN && setup.stringsBowed) voice = new BowedStringsVoice(setup, p, true, seed);
-                else if (p == PATCH_STRINGS_MAJ) voice = new StringsVoice(setup, p, false, seed);
-                else if (p == PATCH_STRINGS_MIN) voice = new StringsVoice(setup, p, true, seed);
-                else if (p == PATCH_SYNTH || p == PATCH_SYNTH_HI) voice = new SynthVoice(setup, p, seed);
-                else voice = new DrumVoice(setup, p, seed);
-                v[p * VOICES_PER_PATCH + k] = voice;
+                v[p * VOICES_PER_PATCH + k] = makeVoice(setup, p, <u32>(index * 7919 + p * 131 + k * 17 + 1));
             }
         }
         this.voices2 = v;
