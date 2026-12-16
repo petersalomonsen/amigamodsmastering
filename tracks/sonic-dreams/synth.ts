@@ -92,15 +92,15 @@ export function initializeMidiSynth(): void {
 
     // level per instrument, matched to the sample at the same volume
     setup.gain[PATCH_PIANO] = 1.0;
-    setup.gain[PATCH_KICK] = 1.36;
+    setup.gain[PATCH_KICK] = 1.08;
     setup.gain[PATCH_STRINGS_MAJ] = setup.stringsBowed ? 1.11 : 1.05;
     setup.gain[PATCH_STRINGS_MIN] = setup.stringsBowed ? 1.07 : 1.03;
-    setup.gain[PATCH_SYNTH] = 0.9;
-    setup.gain[PATCH_SYNTH_HI] = 0.9;
-    setup.gain[PATCH_HIHAT] = 3.22;
-    setup.gain[PATCH_BOOGIE] = 1.96;
-    setup.gain[PATCH_SNARE] = 1.52;
-    setup.gain[PATCH_REVSNARE] = 1.49;
+    setup.gain[PATCH_SYNTH] = 1.2;
+    setup.gain[PATCH_SYNTH_HI] = 1.2;
+    setup.gain[PATCH_HIHAT] = 2.87;
+    setup.gain[PATCH_BOOGIE] = 1.75;
+    setup.gain[PATCH_SNARE] = 1.21;
+    setup.gain[PATCH_REVSNARE] = 1.18;
 
     // how long a note takes to fade when the channel plays the next one
     setup.release[PATCH_PIANO] = 0.3;   // a damper: the tracker cuts the note when the channel plays the next
@@ -109,8 +109,8 @@ export function initializeMidiSynth(): void {
     setup.release[PATCH_SYNTH] = 0.08;
     setup.release[PATCH_SYNTH_HI] = 0.08;
     setup.release[PATCH_KICK] = 0.03;
-    setup.release[PATCH_SNARE] = 0.06;
-    setup.release[PATCH_BOOGIE] = 0.05;
+    setup.release[PATCH_SNARE] = 0.5;  // long enough for the tail to ring under the next hit
+    setup.release[PATCH_BOOGIE] = 0.5;
 
     for (let c = 0; c < 4; c++) {
         const ch = new SynthChannel(engine, c, setup);
