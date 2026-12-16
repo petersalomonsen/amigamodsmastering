@@ -33,6 +33,29 @@ Both are mastered to about -14 LUFS.
 | 08 | `ST-20:assnare4` | snare | three drum modes (100, 205, 320 Hz) and band-passed noise: a short hit (the noise halves in ~20 ms), then the long tail from there |
 | 09 | `assbackwd` | reverse snare | noise and body with a rising envelope that stops at the sample's length |
 
+**The drums** (`setup.drumsResynth = true`) are rebuilt from measurements of their
+samples (`ResynthDrumVoice`, parameters in `faust/synth/drumdata.ts`, written by
+`tools/drum-resynth.py`). No sample data goes into the synth:
+
+- **Noise:** 28 bands from 40 Hz to the sample's top. Each band is two band-passes in series with its own noise
+  generator and a level every 2 ms. The levels are solved through the bands' overlap, smoothed
+  over a few periods of each band, then corrected band by band against the sample. Every hit
+  restarts the generators from the seeds that came out closest to the sample, so each hit is
+  the same, like a sample.
+- **Tone (the kick):** an oscillator whose phase follows the sample's zero crossings (the sweep
+  from about 150 Hz down to 65 Hz). Its 12 harmonics have a level and phase every 2 ms, which
+  gives the clipped tops and the shelf in the tail.
+- **Pitch:** works like a sample: a higher note runs the frames faster and raises every
+  frequency with it.
+- **How close:** within 1.7–3.9 dB per third-octave band and 5 ms of the samples.
+  Two runs of the same noise model differ from each other by about 3.3 dB, so that
+  is about as close as noise gets. The kick, mostly oscillator, is at 1.7 dB.
+- **Levels:** within 1 dB of each sample before gain.
+- **The full mix:** its spectrum is within 1 dB of the sample version's.
+
+`setup.drumsResynth = false` gives the earlier, designed drums below (and their `kick…` and
+`hihat…` settings).
+
 Notes on the approach:
 
 - **Pitch** comes from the Paula period, converted to exact equal temperament
@@ -78,9 +101,12 @@ and one shared reverb:
 | hi-hat | right | | 0.12 | |
 | perc (boogie, reverse snare) | left | | 0.2 | |
 
-- **Drum levels:** set by soloing each drum in the song (dry) and measuring its loud hits
-  (100 ms, K-weighted) against the music bed (piano, strings, lead, 400 ms): kick and snare
-  +2 LU, reverse snare 0, boogie −5, hi-hat −11.
+- **Drum levels:** measured by soloing each drum in the song (dry), its loud hits
+  (100 ms, K-weighted) against the music bed (piano, strings, lead, 400 ms).
+  - **Kick, snare and reverse snare:** at the module's own balance (their gains match the
+    samples): +4.3, +6.6 and +1.1 LU.
+  - **Boogie and hi-hat:** raised to −5 and −11 LU (at the module's balance they were −7.6
+    and −17.7).
 - **Reverb:** Zita (`faust/amigaroom.dsp`) as a send: a medium hall, 2.4 s, 25 ms pre-delay.
 - **Echo:** ping-pong, 0.48 s, feedback 0.5, each repeat darker. A third of it also goes to the reverb.
 - **Ensemble:** three modulated delays per side, a third of a cycle apart (slow sweep +
@@ -112,6 +138,7 @@ note, ringing on into the reverb. `song-original.js` keeps the module as written
 | `tools/render.mjs` | offline render and loudness report through the app's own toolchain (`--auto` masters) |
 | `tools/instrument-test.mjs`, `tools/compare.py` | the instrument calibration: every sample on its own, synth against sample |
 | `tools/remove-echoes.mjs` | takes hand-written echoes out of a `song.js` |
+| `tools/drum-resynth.py`, `faust/synth/drumdata.ts` | measures the drum samples (from the instrument test's sample render) and writes the parameters the drum voice plays |
 
 Tools need a checkout of the app at `../javascriptmusic` (or set `JAVASCRIPTMUSIC`).
 `compare.py` needs numpy and scipy.
@@ -131,6 +158,9 @@ node tools/render.mjs instrument-test renders/test-samples.wav --synth tracks/in
 node tools/render.mjs instrument-test renders/test-synth.wav
 python tools/compare.py renders/test-samples.wav renders/test-synth.wav   # --scan after a scan, --window 0.6
 node tools/instrument-test.mjs --scan 01 --notes C-1,C-2,C-3 --rows 64     # long notes, to look at the decay
+
+# measure the drums again (after the sample render above)
+python tools/drum-resynth.py --check                     # writes faust/synth/drumdata.ts
 ```
 
 Everything renders at 44.1 kHz (the app's headless build has `SAMPLERATE = 44100`).

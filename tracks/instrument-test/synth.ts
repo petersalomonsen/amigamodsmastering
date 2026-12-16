@@ -43,6 +43,9 @@ export function initializeMidiSynth(): void {
     // the string pads: bowed waveguide strings (true) or detuned saws (false)
     setup.stringsBowed = true;
 
+    // the drums: rebuilt from the measurements of the module's samples (true), or the designed ones (false)
+    setup.drumsResynth = true;
+
     // the pitch tracker note C-2 plays, measured on each sample and put on A = 440 Hz
     setup.refHz[PATCH_PIANO] = 130.81;        // C3
     setup.refHz[PATCH_STRINGS_MAJ] = 261.63;  // chord root C4
@@ -57,15 +60,15 @@ export function initializeMidiSynth(): void {
 
     // level per instrument, matched to the sample at the same volume
     setup.gain[PATCH_PIANO] = 1.0;
-    setup.gain[PATCH_KICK] = 1.14;
+    setup.gain[PATCH_KICK] = 1.36;
     setup.gain[PATCH_STRINGS_MAJ] = setup.stringsBowed ? 1.11 : 1.05;
     setup.gain[PATCH_STRINGS_MIN] = setup.stringsBowed ? 1.07 : 1.03;
     setup.gain[PATCH_SYNTH] = 0.9;
     setup.gain[PATCH_SYNTH_HI] = 0.9;
-    setup.gain[PATCH_HIHAT] = 0.86;
-    setup.gain[PATCH_BOOGIE] = 0.57;
-    setup.gain[PATCH_SNARE] = 1.8;
-    setup.gain[PATCH_REVSNARE] = 1.95;
+    setup.gain[PATCH_HIHAT] = 1.49;
+    setup.gain[PATCH_BOOGIE] = 1.45;
+    setup.gain[PATCH_SNARE] = 1.52;
+    setup.gain[PATCH_REVSNARE] = 1.49;
 
     // how long a note takes to fade when the channel plays the next one
     setup.release[PATCH_PIANO] = 0.3;   // a damper: the tracker cuts the note when the channel plays the next

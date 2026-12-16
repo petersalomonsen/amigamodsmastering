@@ -20,6 +20,14 @@ import { Amigaroom } from '../amigaroom';
 import { ProTrackerEngine } from '../protracker/engine';
 import { MpianoDsp, MpianoEffectDsp } from '../mpiano';
 import {
+    RS_FRAME_SECONDS, RS_BANDS,
+    RS_KICK_FRAMES, RS_KICK_HARMONICS, RS_KICK_Q, RS_KICK_SEED, RS_KICK_CENTRES, RS_KICK_NOISE, RS_KICK_PHASE, RS_KICK_TONE,
+    RS_HIHAT_FRAMES, RS_HIHAT_HARMONICS, RS_HIHAT_Q, RS_HIHAT_SEED, RS_HIHAT_CENTRES, RS_HIHAT_NOISE, RS_HIHAT_PHASE, RS_HIHAT_TONE,
+    RS_BOOGIE_FRAMES, RS_BOOGIE_HARMONICS, RS_BOOGIE_Q, RS_BOOGIE_SEED, RS_BOOGIE_CENTRES, RS_BOOGIE_NOISE, RS_BOOGIE_PHASE, RS_BOOGIE_TONE,
+    RS_SNARE_FRAMES, RS_SNARE_HARMONICS, RS_SNARE_Q, RS_SNARE_SEED, RS_SNARE_CENTRES, RS_SNARE_NOISE, RS_SNARE_PHASE, RS_SNARE_TONE,
+    RS_REVSNARE_FRAMES, RS_REVSNARE_HARMONICS, RS_REVSNARE_Q, RS_REVSNARE_SEED, RS_REVSNARE_CENTRES, RS_REVSNARE_NOISE, RS_REVSNARE_PHASE, RS_REVSNARE_TONE,
+} from './drumdata';
+import {
     SR, Noise, Saw, Pulse, Sine, SVF, OnePole, Mode, Peak, Ensemble, PingPong, Delay,
     periodToSemis, semisToRatio, dbToGain, decayCoef, smoothCoef,
 } from './dsp';
@@ -86,6 +94,7 @@ export class SynthSetup {
     pianoToneDb: f32 = 9.0;
 
     // strings (U-110 string pad chords)
+    drumsResynth: bool = false;    // true: the drums rebuilt from the samples' measurements (ResynthDrumVoice); false: DrumVoice
     stringsBowed: bool = false;    // true: bowed waveguide strings (BowedStringsVoice); false: saws (StringsVoice)
     bowPressure: f32 = 0.35;       // bow force at full volume: higher = grittier, brighter
     bowPressureFromVolume: f32 = 0.6;   // how much the volume swells press the bow harder
@@ -693,6 +702,124 @@ export class DrumVoice extends Voice {
     }
 }
 
+/**
+ * A drum rebuilt from the measurements of its sample (faust/synth/drumdata.ts,
+ * written by tools/drum-resynth.py): noise in 28 bands, each band two
+ * band-passes in series with its own noise generator and a level every 2 ms,
+ * restarted from the same seeds on every hit so that every hit is the same,
+ * plus for the kick an oscillator whose phase follows the sample's zero
+ * crossings, with 12 harmonics whose levels and phases change every 2 ms.
+ * Pitch works like a sample: hz is the playback ratio (1 at the module's note),
+ * so the frames run faster and every frequency goes up with it.
+ */
+const RS_NOISE_SCALE: f32 = 1.7320508;   // Noise is uniform -1..1: unit variance
+export class ResynthDrumVoice extends Voice {
+    frames: i32 = 0;
+    harmonics: i32 = 0;
+    q: f32 = 1;
+    seed: u32 = 1;
+    centres: StaticArray<f32> = RS_KICK_CENTRES;
+    noiseLevels: StaticArray<f32> = RS_KICK_NOISE;
+    phase: StaticArray<f32> = RS_KICK_PHASE;
+    tone: StaticArray<f32> = RS_KICK_TONE;
+    bandA: StaticArray<SVF> = new StaticArray<SVF>(RS_BANDS);
+    bandB: StaticArray<SVF> = new StaticArray<SVF>(RS_BANDS);
+    noise: StaticArray<Noise> = new StaticArray<Noise>(RS_BANDS);
+    bandOn: StaticArray<bool> = new StaticArray<bool>(RS_BANDS);
+    ratio: f32 = 1;
+    step: f64 = 0;          // frames per output sample
+    pos: f64 = 0;
+
+    constructor(setup: SynthSetup, patch: i32, seed: u32) {
+        super(setup, patch);
+        for (let b = 0; b < RS_BANDS; b++) {
+            this.bandA[b] = new SVF();
+            this.bandB[b] = new SVF();
+            this.noise[b] = new Noise(1);
+        }
+        if (patch == PATCH_HIHAT) {
+            this.frames = RS_HIHAT_FRAMES; this.harmonics = RS_HIHAT_HARMONICS; this.q = RS_HIHAT_Q; this.seed = RS_HIHAT_SEED;
+            this.centres = RS_HIHAT_CENTRES; this.noiseLevels = RS_HIHAT_NOISE; this.phase = RS_HIHAT_PHASE; this.tone = RS_HIHAT_TONE;
+        } else if (patch == PATCH_BOOGIE) {
+            this.frames = RS_BOOGIE_FRAMES; this.harmonics = RS_BOOGIE_HARMONICS; this.q = RS_BOOGIE_Q; this.seed = RS_BOOGIE_SEED;
+            this.centres = RS_BOOGIE_CENTRES; this.noiseLevels = RS_BOOGIE_NOISE; this.phase = RS_BOOGIE_PHASE; this.tone = RS_BOOGIE_TONE;
+        } else if (patch == PATCH_SNARE) {
+            this.frames = RS_SNARE_FRAMES; this.harmonics = RS_SNARE_HARMONICS; this.q = RS_SNARE_Q; this.seed = RS_SNARE_SEED;
+            this.centres = RS_SNARE_CENTRES; this.noiseLevels = RS_SNARE_NOISE; this.phase = RS_SNARE_PHASE; this.tone = RS_SNARE_TONE;
+        } else if (patch == PATCH_REVSNARE) {
+            this.frames = RS_REVSNARE_FRAMES; this.harmonics = RS_REVSNARE_HARMONICS; this.q = RS_REVSNARE_Q; this.seed = RS_REVSNARE_SEED;
+            this.centres = RS_REVSNARE_CENTRES; this.noiseLevels = RS_REVSNARE_NOISE; this.phase = RS_REVSNARE_PHASE; this.tone = RS_REVSNARE_TONE;
+        } else {
+            this.frames = RS_KICK_FRAMES; this.harmonics = RS_KICK_HARMONICS; this.q = RS_KICK_Q; this.seed = RS_KICK_SEED;
+        }
+    }
+
+    start(hz: f32, vol: f32): void {
+        const r = hz;
+        this.ratio = r;
+        this.step = <f64>r / (<f64>RS_FRAME_SECONDS * <f64>SR);
+        this.pos = 0.5 * this.step - 0.5;     // frame k sits at the centre of its 2 ms
+        for (let b = 0; b < RS_BANDS; b++) {
+            const f = this.centres[b] * r;
+            this.bandOn[b] = f < SR * 0.45;
+            if (this.bandOn[b]) { this.bandA[b].set(f, this.q); this.bandB[b].set(f, this.q); }
+            this.bandA[b].ic1 = 0; this.bandA[b].ic2 = 0; this.bandB[b].ic1 = 0; this.bandB[b].ic2 = 0;
+            // the same noise on every hit (the generators the analysis picked), like a sample
+            this.noise[b].s = this.seed * 31 + <u32>b * 0x9E3779B1 + 1;
+        }
+    }
+
+    frame(hz: f32): void {
+        const last = this.frames - 1;
+        const p = this.pos;
+        this.pos += this.step;
+        // past the last frame: a 2 ms fade, then done
+        if (p > <f64>last + 1.0) { this.active = false; this.left = 0; this.right = 0; return; }
+        let k0 = <i32>Math.floor(p);
+        let fr = <f32>(p - <f64>k0);
+        if (k0 < 0) { k0 = 0; fr = 0; }
+        let k1 = k0 + 1;
+        if (k0 >= last) { k0 = last; k1 = last; fr = 0; }
+        const end: f32 = p > <f64>last ? <f32>(<f64>last + 1.0 - p) : 1.0;
+
+        let y: f32 = 0;
+        const nb = RS_BANDS;
+        const lv = this.noiseLevels;
+        for (let b = 0; b < nb; b++) {
+            if (!this.bandOn[b]) continue;
+            const g0 = unchecked(lv[k0 * nb + b]), g1 = unchecked(lv[k1 * nb + b]);
+            const x = this.noise[b].next() * RS_NOISE_SCALE;
+            const v = this.bandB[b].bp(this.bandA[b].bp(x));
+            y += v * (g0 + (g1 - g0) * fr);
+        }
+
+        const H = this.harmonics;
+        if (H > 0) {
+            // phase: linear between frame centres, extrapolated before the first and after the last
+            const ph = this.phase;
+            let phi: f64;
+            if (p < 0) phi = <f64>ph[0] + <f64>(ph[1] - ph[0]) * p;
+            else if (p >= <f64>last) phi = <f64>ph[last] + <f64>(ph[last] - ph[last - 1]) * (p - <f64>last);
+            else phi = <f64>ph[k0] + <f64>(ph[k0 + 1] - ph[k0]) * <f64>fr;
+            const c1 = <f32>Math.cos(phi), s1 = <f32>Math.sin(phi);
+            let c: f32 = c1, s: f32 = s1;
+            const tn = this.tone;
+            for (let h = 0; h < H; h++) {
+                const i0 = (k0 * H + h) * 2, i1 = (k1 * H + h) * 2;
+                const re = unchecked(tn[i0]) + (unchecked(tn[i1]) - unchecked(tn[i0])) * fr;
+                const im = unchecked(tn[i0 + 1]) + (unchecked(tn[i1 + 1]) - unchecked(tn[i0 + 1])) * fr;
+                y += re * c - im * s;
+                const cn = c * c1 - s * s1;   // next harmonic: (c + i s)(c1 + i s1)
+                s = s * c1 + c * s1;
+                c = cn;
+            }
+        }
+        y *= end;
+        this.left = y;
+        this.right = y;
+    }
+}
+
 // ----------------------------------------------------------------- channel
 
 class DisplayVoice extends MidiVoice {
@@ -709,6 +836,7 @@ export function makeVoice(setup: SynthSetup, p: i32, seed: u32): Voice {
     if (p == PATCH_STRINGS_MAJ) return new StringsVoice(setup, p, false, seed);
     if (p == PATCH_STRINGS_MIN) return new StringsVoice(setup, p, true, seed);
     if (p == PATCH_SYNTH || p == PATCH_SYNTH_HI) return new SynthVoice(setup, p, seed);
+    if (setup.drumsResynth) return new ResynthDrumVoice(setup, p, seed);
     return new DrumVoice(setup, p, seed);
 }
 

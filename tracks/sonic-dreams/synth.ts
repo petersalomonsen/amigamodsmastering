@@ -42,6 +42,9 @@ export function initializeMidiSynth(): void {
 
     // the string pads: bowed waveguide strings (true) or detuned saws (false)
     setup.stringsBowed = true;
+
+    // the drums: rebuilt from the measurements of the module's samples (true), or the designed ones (false)
+    setup.drumsResynth = true;
     setup.bowDetuneCents = 4.0;         // between the two players on each chord note: wider = fatter
     setup.bowVibratoCents = 9.0;
     setup.bowVibratoHz = 5.2;
@@ -86,15 +89,15 @@ export function initializeMidiSynth(): void {
 
     // level per instrument, matched to the sample at the same volume
     setup.gain[PATCH_PIANO] = 1.0;
-    setup.gain[PATCH_KICK] = 0.81;
+    setup.gain[PATCH_KICK] = 1.36;
     setup.gain[PATCH_STRINGS_MAJ] = setup.stringsBowed ? 1.11 : 1.05;
     setup.gain[PATCH_STRINGS_MIN] = setup.stringsBowed ? 1.07 : 1.03;
     setup.gain[PATCH_SYNTH] = 0.9;
     setup.gain[PATCH_SYNTH_HI] = 0.9;
-    setup.gain[PATCH_HIHAT] = 1.55;
-    setup.gain[PATCH_BOOGIE] = 0.94;
-    setup.gain[PATCH_SNARE] = 1.37;
-    setup.gain[PATCH_REVSNARE] = 1.95;
+    setup.gain[PATCH_HIHAT] = 3.22;
+    setup.gain[PATCH_BOOGIE] = 1.96;
+    setup.gain[PATCH_SNARE] = 1.52;
+    setup.gain[PATCH_REVSNARE] = 1.49;
 
     // how long a note takes to fade when the channel plays the next one
     setup.release[PATCH_PIANO] = 0.3;   // a damper: the tracker cuts the note when the channel plays the next
