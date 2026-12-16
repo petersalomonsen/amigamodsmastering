@@ -23,6 +23,13 @@ and, for the hi-fi version, two more tables per drum:
     difference.
 The voice mixes them by setup.drumsDenoise and setup.drumsAir.
 
+and the tails: the samples stop at their last byte, mid-decay. Each drum gets a
+decay rate (dB/s) measured over its second half, without the last frames (the
+cut). From 20 ms before the end, its noise bands go on from their level at that rate, the higher bands
+a little faster, and the kick's oscillator goes on at its last pitch with each
+harmonic fading. The reverse snare keeps its cut: the cut is the effect.
+setup.drumsTail scales them (1 natural, 0 the sample's cut).
+
 usage (needs numpy, scipy):
   node tools/render.mjs instrument-test renders/test-samples.wav --synth tracks/instrument-test/samples.ts
   python tools/drum-resynth.py [renders/test-samples.wav]      # writes faust/synth/drumdata.ts
@@ -49,6 +56,10 @@ SEEDS = 48                    # noise generators tried per drum
 AIR_TOP = 18000.0             # the air bands go up to here
 AIR_SLOPE = -6.0              # dB/octave, at least, above the sample's top
 MAX_BANDS = 40
+NO_TAIL = {'REVSNARE'}
+TAIL_TILT = 0.25              # band decay rate ~ (centre / 1 kHz)^TAIL_TILT
+TAIL_SKIP = 10                # the tail starts this many frames before the end: the analysis of the
+                              # last frames sees the silence after the sample (and the last is partial)
 
 
 class SVF:
@@ -267,6 +278,24 @@ def hifi(x, G, cf, q, sample_no, period, top):
     return cf_all, pad(G), pad(np.sqrt(C2)), np.sqrt(A2), slope, 10 * np.log10(np.sum(floor) + 1e-20)
 
 
+def decay_rate(L, a, b):
+    """dB/s of a level curve between frames a and b (power-weighted fit), nan if silent"""
+    y = L[a:b]; t = np.arange(len(y)) * (HOP / SR); w = y ** 2
+    if w.sum() <= 0: return np.nan
+    return -np.polyfit(t, 20 * np.log10(np.maximum(y, 1e-12)), 1, w=np.sqrt(w / w.max()))[0]
+
+
+def tails(x, Lh, cf_all, C):
+    """decay rates (dB/s) to go on with after the last frame: per band, and per harmonic"""
+    F = Lh.shape[1]; a = int(0.4 * F); b = F - TAIL_SKIP
+    env = np.array([np.sqrt(np.mean(x[k * HOP:(k + 1) * HOP] ** 2)) for k in range(F)])
+    R = np.nanmax([decay_rate(np.sqrt((Lh ** 2).sum(0)), a, b), decay_rate(env, a, b), 20.0])
+    bands = np.clip(R * (cf_all / 1000.0) ** TAIL_TILT, 0.5 * R, 3 * R)
+    if C is not None: bands = np.maximum(bands, 2 * R)   # a tone drum's noise is its click: the tone rings
+    tone = R * np.sqrt(np.arange(1, C.shape[1] + 1)) if C is not None else np.zeros(1)
+    return R, bands, tone, F - TAIL_SKIP
+
+
 def fmt(a, per_line=12):
     vals = ['%.4g' % v for v in np.asarray(a).ravel()]
     return ',\n'.join('    ' + ', '.join(vals[i:i + per_line]) for i in range(0, len(vals), per_line))
@@ -292,6 +321,8 @@ def main():
         nfr = G.shape[1]
         sample_no = {'KICK': 2, 'HIHAT': 6, 'BOOGIE': 7, 'SNARE': 8, 'REVSNARE': 9}[name]
         cf_all, Gn, Gc, Ga, slope, floor_db = hifi(x - tone, G, cf, q, sample_no, period, top)
+        R, tail_bands, tail_tone, tail_from = tails(x, np.sqrt(Gc ** 2 + Ga ** 2), cf_all, C if H else None)
+        rings = name not in NO_TAIL
         if check:
             y = tone + nz
             r = lambda v: 20 * np.log10(np.sqrt(np.mean(v ** 2)))
@@ -299,6 +330,7 @@ def main():
                   % (name, nfr, r(x), r(y), band_distance(x, y)))
             print('         hi-fi: 8-bit noise %.1f dB of power removed per band, %d air bands up to %.0f Hz along %.1f dB/octave'
                   % (floor_db - 10 * np.log10(NB), len(cf_all) - NB, cf_all[-1], slope))
+            print('         tail: ' + ('%.0f dB/s, 60 dB in %.2f s' % (R, 60 / R) if rings else 'none (keeps the cut)'))
         out.append('// %s: %d frames, %d tone harmonics' % (name.lower(), nfr, H))
         out.append('export const RS_%s_FRAMES: i32 = %d;' % (name, nfr))
         out.append('export const RS_%s_HARMONICS: i32 = %d;' % (name, H))
@@ -306,6 +338,11 @@ def main():
         out.append('export const RS_%s_SEED: u32 = %d;' % (name, seed))
         out.append('export const RS_%s_BANDS: i32 = %d;' % (name, len(cf_all)))
         out.append('export const RS_%s_CENTRES: StaticArray<f32> = [\n%s];' % (name, fmt(cf_all)))
+        out.append('export const RS_%s_RINGS: bool = %s;' % (name, 'true' if rings else 'false'))
+        out.append('export const RS_%s_TAIL_FROM: i32 = %d;   // the frame the tail starts from' % (name, tail_from))
+        out.append('// tail: decay after the last frame, dB/s, per band and per tone harmonic')
+        out.append('export const RS_%s_TAIL: StaticArray<f32> = [\n%s];' % (name, fmt(tail_bands)))
+        out.append('export const RS_%s_TONE_TAIL: StaticArray<f32> = [\n%s];' % (name, fmt(tail_tone)))
         out.append('// noise level per frame and band (frame-major): as the sample, 8-bit noise and all')
         out.append('export const RS_%s_NOISE: StaticArray<f32> = [\n%s];' % (name, fmt(Gn.T)))
         out.append('// the same without the 8-bit quantization noise')

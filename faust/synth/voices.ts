@@ -21,11 +21,11 @@ import { ProTrackerEngine } from '../protracker/engine';
 import { MpianoDsp, MpianoEffectDsp } from '../mpiano';
 import {
     RS_FRAME_SECONDS, RS_MAX_BANDS,
-    RS_KICK_FRAMES, RS_KICK_HARMONICS, RS_KICK_Q, RS_KICK_SEED, RS_KICK_BANDS, RS_KICK_CENTRES, RS_KICK_NOISE, RS_KICK_CLEAN, RS_KICK_AIR, RS_KICK_PHASE, RS_KICK_TONE,
-    RS_HIHAT_FRAMES, RS_HIHAT_HARMONICS, RS_HIHAT_Q, RS_HIHAT_SEED, RS_HIHAT_BANDS, RS_HIHAT_CENTRES, RS_HIHAT_NOISE, RS_HIHAT_CLEAN, RS_HIHAT_AIR, RS_HIHAT_PHASE, RS_HIHAT_TONE,
-    RS_BOOGIE_FRAMES, RS_BOOGIE_HARMONICS, RS_BOOGIE_Q, RS_BOOGIE_SEED, RS_BOOGIE_BANDS, RS_BOOGIE_CENTRES, RS_BOOGIE_NOISE, RS_BOOGIE_CLEAN, RS_BOOGIE_AIR, RS_BOOGIE_PHASE, RS_BOOGIE_TONE,
-    RS_SNARE_FRAMES, RS_SNARE_HARMONICS, RS_SNARE_Q, RS_SNARE_SEED, RS_SNARE_BANDS, RS_SNARE_CENTRES, RS_SNARE_NOISE, RS_SNARE_CLEAN, RS_SNARE_AIR, RS_SNARE_PHASE, RS_SNARE_TONE,
-    RS_REVSNARE_FRAMES, RS_REVSNARE_HARMONICS, RS_REVSNARE_Q, RS_REVSNARE_SEED, RS_REVSNARE_BANDS, RS_REVSNARE_CENTRES, RS_REVSNARE_NOISE, RS_REVSNARE_CLEAN, RS_REVSNARE_AIR, RS_REVSNARE_PHASE, RS_REVSNARE_TONE,
+    RS_KICK_FRAMES, RS_KICK_HARMONICS, RS_KICK_Q, RS_KICK_SEED, RS_KICK_BANDS, RS_KICK_CENTRES, RS_KICK_NOISE, RS_KICK_CLEAN, RS_KICK_AIR, RS_KICK_RINGS, RS_KICK_TAIL_FROM, RS_KICK_TAIL, RS_KICK_TONE_TAIL, RS_KICK_PHASE, RS_KICK_TONE,
+    RS_HIHAT_FRAMES, RS_HIHAT_HARMONICS, RS_HIHAT_Q, RS_HIHAT_SEED, RS_HIHAT_BANDS, RS_HIHAT_CENTRES, RS_HIHAT_NOISE, RS_HIHAT_CLEAN, RS_HIHAT_AIR, RS_HIHAT_RINGS, RS_HIHAT_TAIL_FROM, RS_HIHAT_TAIL, RS_HIHAT_TONE_TAIL, RS_HIHAT_PHASE, RS_HIHAT_TONE,
+    RS_BOOGIE_FRAMES, RS_BOOGIE_HARMONICS, RS_BOOGIE_Q, RS_BOOGIE_SEED, RS_BOOGIE_BANDS, RS_BOOGIE_CENTRES, RS_BOOGIE_NOISE, RS_BOOGIE_CLEAN, RS_BOOGIE_AIR, RS_BOOGIE_RINGS, RS_BOOGIE_TAIL_FROM, RS_BOOGIE_TAIL, RS_BOOGIE_TONE_TAIL, RS_BOOGIE_PHASE, RS_BOOGIE_TONE,
+    RS_SNARE_FRAMES, RS_SNARE_HARMONICS, RS_SNARE_Q, RS_SNARE_SEED, RS_SNARE_BANDS, RS_SNARE_CENTRES, RS_SNARE_NOISE, RS_SNARE_CLEAN, RS_SNARE_AIR, RS_SNARE_RINGS, RS_SNARE_TAIL_FROM, RS_SNARE_TAIL, RS_SNARE_TONE_TAIL, RS_SNARE_PHASE, RS_SNARE_TONE,
+    RS_REVSNARE_FRAMES, RS_REVSNARE_HARMONICS, RS_REVSNARE_Q, RS_REVSNARE_SEED, RS_REVSNARE_BANDS, RS_REVSNARE_CENTRES, RS_REVSNARE_NOISE, RS_REVSNARE_CLEAN, RS_REVSNARE_AIR, RS_REVSNARE_RINGS, RS_REVSNARE_TAIL_FROM, RS_REVSNARE_TAIL, RS_REVSNARE_TONE_TAIL, RS_REVSNARE_PHASE, RS_REVSNARE_TONE,
 } from './drumdata';
 import {
     SR, Noise, Saw, Pulse, Sine, SVF, OnePole, Mode, Peak, Ensemble, PingPong, Delay,
@@ -97,6 +97,7 @@ export class SynthSetup {
     drumsResynth: bool = false;    // true: the drums rebuilt from the samples' measurements (ResynthDrumVoice); false: DrumVoice
     drumsDenoise: f32 = 1.0;       // resynthesised drums: 0 = with the samples' 8-bit noise, 1 = without
     drumsAir: f32 = 1.0;           // resynthesised drums: 0 = the samples' bandwidth, 1 = up to 16-18 kHz
+    drumsTail: f32 = 1.0;          // resynthesised drums: 1 = ring out naturally, 0 = stop where the sample did, between = shorter
     stringsBowed: bool = false;    // true: bowed waveguide strings (BowedStringsVoice); false: saws (StringsVoice)
     bowPressure: f32 = 0.35;       // bow force at full volume: higher = grittier, brighter
     bowPressureFromVolume: f32 = 0.6;   // how much the volume swells press the bow harder
@@ -713,6 +714,8 @@ export class DrumVoice extends Voice {
  * crossings, with 12 harmonics whose levels and phases change every 2 ms.
  * setup.drumsDenoise takes the samples' 8-bit noise out, setup.drumsAir adds the
  * bands above the samples' top (they were sampled at 12-22 kHz).
+ * setup.drumsTail lets them ring out after the sample's end, at their measured
+ * decay rates (the reverse snare keeps its cut).
  * Pitch works like a sample: hz is the playback ratio (1 at the module's note),
  * so the frames run faster and every frequency goes up with it.
  */
@@ -730,6 +733,15 @@ export class ResynthDrumVoice extends Voice {
     levels: StaticArray<f32> = new StaticArray<f32>(0);   // this hit's band levels, frame-major
     levelsDenoise: f32 = -1;
     levelsAir: f32 = -1;
+    rings: bool = true;
+    tailFrom: i32 = 0;       // the frame the tail starts from
+    tailRates: StaticArray<f32> = RS_KICK_TAIL;          // dB/s per band
+    toneTailRates: StaticArray<f32> = RS_KICK_TONE_TAIL;  // dB/s per harmonic
+    tailStep: StaticArray<f32> = new StaticArray<f32>(RS_MAX_BANDS);   // per sample, this hit
+    tailLevel: StaticArray<f32> = new StaticArray<f32>(RS_MAX_BANDS);
+    toneStep: StaticArray<f32> = new StaticArray<f32>(16);
+    toneLevel: StaticArray<f32> = new StaticArray<f32>(16);
+    tailOn: bool = false;
     phase: StaticArray<f32> = RS_KICK_PHASE;
     tone: StaticArray<f32> = RS_KICK_TONE;
     bandA: StaticArray<SVF> = new StaticArray<SVF>(RS_MAX_BANDS);
@@ -749,19 +761,23 @@ export class ResynthDrumVoice extends Voice {
         }
         if (patch == PATCH_HIHAT) {
             this.frames = RS_HIHAT_FRAMES; this.harmonics = RS_HIHAT_HARMONICS; this.q = RS_HIHAT_Q; this.seed = RS_HIHAT_SEED;
-            this.nb = RS_HIHAT_BANDS; this.centres = RS_HIHAT_CENTRES; this.noiseRaw = RS_HIHAT_NOISE; this.noiseClean = RS_HIHAT_CLEAN; this.noiseAir = RS_HIHAT_AIR; this.phase = RS_HIHAT_PHASE; this.tone = RS_HIHAT_TONE;
+            this.nb = RS_HIHAT_BANDS; this.centres = RS_HIHAT_CENTRES; this.noiseRaw = RS_HIHAT_NOISE; this.noiseClean = RS_HIHAT_CLEAN; this.noiseAir = RS_HIHAT_AIR;
+            this.rings = RS_HIHAT_RINGS; this.tailFrom = RS_HIHAT_TAIL_FROM; this.tailRates = RS_HIHAT_TAIL; this.toneTailRates = RS_HIHAT_TONE_TAIL; this.phase = RS_HIHAT_PHASE; this.tone = RS_HIHAT_TONE;
         } else if (patch == PATCH_BOOGIE) {
             this.frames = RS_BOOGIE_FRAMES; this.harmonics = RS_BOOGIE_HARMONICS; this.q = RS_BOOGIE_Q; this.seed = RS_BOOGIE_SEED;
-            this.nb = RS_BOOGIE_BANDS; this.centres = RS_BOOGIE_CENTRES; this.noiseRaw = RS_BOOGIE_NOISE; this.noiseClean = RS_BOOGIE_CLEAN; this.noiseAir = RS_BOOGIE_AIR; this.phase = RS_BOOGIE_PHASE; this.tone = RS_BOOGIE_TONE;
+            this.nb = RS_BOOGIE_BANDS; this.centres = RS_BOOGIE_CENTRES; this.noiseRaw = RS_BOOGIE_NOISE; this.noiseClean = RS_BOOGIE_CLEAN; this.noiseAir = RS_BOOGIE_AIR;
+            this.rings = RS_BOOGIE_RINGS; this.tailFrom = RS_BOOGIE_TAIL_FROM; this.tailRates = RS_BOOGIE_TAIL; this.toneTailRates = RS_BOOGIE_TONE_TAIL; this.phase = RS_BOOGIE_PHASE; this.tone = RS_BOOGIE_TONE;
         } else if (patch == PATCH_SNARE) {
             this.frames = RS_SNARE_FRAMES; this.harmonics = RS_SNARE_HARMONICS; this.q = RS_SNARE_Q; this.seed = RS_SNARE_SEED;
-            this.nb = RS_SNARE_BANDS; this.centres = RS_SNARE_CENTRES; this.noiseRaw = RS_SNARE_NOISE; this.noiseClean = RS_SNARE_CLEAN; this.noiseAir = RS_SNARE_AIR; this.phase = RS_SNARE_PHASE; this.tone = RS_SNARE_TONE;
+            this.nb = RS_SNARE_BANDS; this.centres = RS_SNARE_CENTRES; this.noiseRaw = RS_SNARE_NOISE; this.noiseClean = RS_SNARE_CLEAN; this.noiseAir = RS_SNARE_AIR;
+            this.rings = RS_SNARE_RINGS; this.tailFrom = RS_SNARE_TAIL_FROM; this.tailRates = RS_SNARE_TAIL; this.toneTailRates = RS_SNARE_TONE_TAIL; this.phase = RS_SNARE_PHASE; this.tone = RS_SNARE_TONE;
         } else if (patch == PATCH_REVSNARE) {
             this.frames = RS_REVSNARE_FRAMES; this.harmonics = RS_REVSNARE_HARMONICS; this.q = RS_REVSNARE_Q; this.seed = RS_REVSNARE_SEED;
-            this.nb = RS_REVSNARE_BANDS; this.centres = RS_REVSNARE_CENTRES; this.noiseRaw = RS_REVSNARE_NOISE; this.noiseClean = RS_REVSNARE_CLEAN; this.noiseAir = RS_REVSNARE_AIR; this.phase = RS_REVSNARE_PHASE; this.tone = RS_REVSNARE_TONE;
+            this.nb = RS_REVSNARE_BANDS; this.centres = RS_REVSNARE_CENTRES; this.noiseRaw = RS_REVSNARE_NOISE; this.noiseClean = RS_REVSNARE_CLEAN; this.noiseAir = RS_REVSNARE_AIR;
+            this.rings = RS_REVSNARE_RINGS; this.tailFrom = RS_REVSNARE_TAIL_FROM; this.tailRates = RS_REVSNARE_TAIL; this.toneTailRates = RS_REVSNARE_TONE_TAIL; this.phase = RS_REVSNARE_PHASE; this.tone = RS_REVSNARE_TONE;
         } else {
             this.frames = RS_KICK_FRAMES; this.harmonics = RS_KICK_HARMONICS; this.q = RS_KICK_Q; this.seed = RS_KICK_SEED;
-            this.nb = RS_KICK_BANDS;
+            this.nb = RS_KICK_BANDS; this.rings = RS_KICK_RINGS; this.tailFrom = RS_KICK_TAIL_FROM;
         }
     }
 
@@ -771,6 +787,14 @@ export class ResynthDrumVoice extends Voice {
         this.step = <f64>r / (<f64>RS_FRAME_SECONDS * <f64>SR);
         this.pos = 0.5 * this.step - 0.5;     // frame k sits at the centre of its 2 ms
         this.makeLevels();
+        // the tail: per-sample decay of each band and harmonic after the last frame
+        const tl = this.setup.drumsTail;
+        this.tailOn = this.rings && tl > 0.0;
+        if (this.tailOn) {
+            const k: f32 = 0.11512925 * r / (SR * tl);   // dB/s -> ln per sample (ln 10 / 20)
+            for (let b = 0; b < this.nb; b++) { this.tailStep[b] = Mathf.exp(-this.tailRates[b] * k); this.tailLevel[b] = 1; }
+            for (let h = 0; h < this.harmonics; h++) { this.toneStep[h] = Mathf.exp(-this.toneTailRates[h] * k); this.toneLevel[h] = 1; }
+        }
         for (let b = 0; b < this.nb; b++) {
             const f = this.centres[b] * r;
             this.bandOn[b] = f < SR * 0.45;
@@ -795,17 +819,20 @@ export class ResynthDrumVoice extends Voice {
     }
 
     frame(hz: f32): void {
-        const last = this.frames - 1;
+        // with a tail, the frames end where it starts
+        const last = this.tailOn ? this.tailFrom : this.frames - 1;
         const p = this.pos;
         this.pos += this.step;
-        // past the last frame: a 2 ms fade, then done
-        if (p > <f64>last + 1.0) { this.active = false; this.left = 0; this.right = 0; return; }
+        // past the last frame: ring out (the tail), or a 2 ms fade and done, like the sample
+        const tail = this.tailOn && p > <f64>last;
+        if (!this.tailOn && p > <f64>last + 1.0) { this.active = false; this.left = 0; this.right = 0; return; }
         let k0 = <i32>Math.floor(p);
         let fr = <f32>(p - <f64>k0);
         if (k0 < 0) { k0 = 0; fr = 0; }
         let k1 = k0 + 1;
         if (k0 >= last) { k0 = last; k1 = last; fr = 0; }
-        const end: f32 = p > <f64>last ? <f32>(<f64>last + 1.0 - p) : 1.0;
+        const end: f32 = (!tail && p > <f64>last) ? <f32>(<f64>last + 1.0 - p) : 1.0;
+        let loudest: f32 = 0;
 
         let y: f32 = 0;
         const nb = this.nb;
@@ -815,7 +842,14 @@ export class ResynthDrumVoice extends Voice {
             const g0 = unchecked(lv[k0 * nb + b]), g1 = unchecked(lv[k1 * nb + b]);
             const x = this.noise[b].next() * RS_NOISE_SCALE;
             const v = this.bandB[b].bp(this.bandA[b].bp(x));
-            y += v * (g0 + (g1 - g0) * fr);
+            let g = g0 + (g1 - g0) * fr;
+            if (tail) {
+                const t = this.tailLevel[b] * this.tailStep[b];
+                this.tailLevel[b] = t;
+                g *= t;
+                if (g > loudest) loudest = g;
+            }
+            y += v * g;
         }
 
         const H = this.harmonics;
@@ -831,8 +865,15 @@ export class ResynthDrumVoice extends Voice {
             const tn = this.tone;
             for (let h = 0; h < H; h++) {
                 const i0 = (k0 * H + h) * 2, i1 = (k1 * H + h) * 2;
-                const re = unchecked(tn[i0]) + (unchecked(tn[i1]) - unchecked(tn[i0])) * fr;
-                const im = unchecked(tn[i0 + 1]) + (unchecked(tn[i1 + 1]) - unchecked(tn[i0 + 1])) * fr;
+                let re = unchecked(tn[i0]) + (unchecked(tn[i1]) - unchecked(tn[i0])) * fr;
+                let im = unchecked(tn[i0 + 1]) + (unchecked(tn[i1 + 1]) - unchecked(tn[i0 + 1])) * fr;
+                if (tail) {
+                    const t = this.toneLevel[h] * this.toneStep[h];
+                    this.toneLevel[h] = t;
+                    re *= t; im *= t;
+                    const a = Mathf.abs(re) + Mathf.abs(im);
+                    if (a > loudest) loudest = a;
+                }
                 y += re * c - im * s;
                 const cn = c * c1 - s * s1;   // next harmonic: (c + i s)(c1 + i s1)
                 s = s * c1 + c * s1;
@@ -840,6 +881,8 @@ export class ResynthDrumVoice extends Voice {
             }
         }
         y *= end;
+        // the tail is done when everything is below -100 dB
+        if (tail && loudest < 1e-5) this.active = false;
         this.left = y;
         this.right = y;
     }

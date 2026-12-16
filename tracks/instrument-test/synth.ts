@@ -47,6 +47,7 @@ export function initializeMidiSynth(): void {
     setup.drumsResynth = true;
     setup.drumsDenoise = 1.0;           // 0 = with the samples' 8-bit noise, 1 = without
     setup.drumsAir = 1.0;               // 0 = the samples' bandwidth (6-11 kHz), 1 = air up to 16-18 kHz
+    setup.drumsTail = 1.0;              // 1 = ring out naturally, 0 = stop where the sample did
 
     // the pitch tracker note C-2 plays, measured on each sample and put on A = 440 Hz
     setup.refHz[PATCH_PIANO] = 130.81;        // C3

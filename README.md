@@ -63,6 +63,13 @@ samples (`ResynthDrumVoice`, parameters in `faust/synth/drumdata.ts`, written by
   from the highest clean bands, falling off at least 6 dB per octave. The bands where the
   replay filter rolls off get the difference.
 - **Below 4 kHz** the drums match the samples octave by octave.
+- **Tails** (`setup.drumsTail`, 1 = natural, 0 = stop where the sample did): the samples
+  were cut short, so each drum rings on past their end. The decay rate is fitted over the
+  second half of the sample (leaving out the last 10 frames, which the cut distorts); each
+  band carries on from there, higher bands a little faster, and the kick's oscillator keeps
+  its last pitch. Kick 266 dB/s, hi-hat 446, boogie 76, snare 71. The reverse snare keeps
+  its cut. A new note on the same channel still fades the tail over the patch's
+  `setup.release` time.
 
 `setup.drumsResynth = false` gives the earlier, designed drums below (and their `kick…` and
 `hihat…` settings).

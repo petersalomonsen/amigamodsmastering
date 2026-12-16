@@ -15,6 +15,15 @@ export const RS_KICK_CENTRES: StaticArray<f32> = [
     40, 48.22, 58.12, 70.05, 84.44, 101.8, 122.7, 147.9, 178.3, 214.9, 259, 312.2,
     376.3, 453.6, 546.7, 659, 794.4, 957.5, 1154, 1391, 1677, 2021, 2437, 2937,
     3540, 4267, 5144, 6200, 7473, 9008, 1.086e+04, 1.309e+04, 1.578e+04];
+export const RS_KICK_RINGS: bool = true;
+export const RS_KICK_TAIL_FROM: i32 = 31;   // the frame the tail starts from
+// tail: decay after the last frame, dB/s, per band and per tone harmonic
+export const RS_KICK_TAIL: StaticArray<f32> = [
+    532.8, 532.8, 532.8, 532.8, 532.8, 532.8, 532.8, 532.8, 532.8, 532.8, 532.8, 532.8,
+    532.8, 532.8, 532.8, 532.8, 532.8, 532.8, 532.8, 532.8, 532.8, 532.8, 532.8, 532.8,
+    532.8, 532.8, 532.8, 532.8, 532.8, 532.8, 532.8, 532.8, 532.8];
+export const RS_KICK_TONE_TAIL: StaticArray<f32> = [
+    266.4, 376.7, 461.4, 532.8, 595.7, 652.5, 704.8, 753.5, 799.2, 842.4, 883.5, 922.8];
 // noise level per frame and band (frame-major): as the sample, 8-bit noise and all
 export const RS_KICK_NOISE: StaticArray<f32> = [
     0.1538, 0, 0.01416, 0.04958, 0.008177, 0.1715, 0.04249, 0.003592, 0.01746, 0.000781, 0.01017, 0.01787,
@@ -461,6 +470,15 @@ export const RS_HIHAT_CENTRES: StaticArray<f32> = [
     40, 49.25, 60.64, 74.66, 91.93, 113.2, 139.4, 171.6, 211.3, 260.1, 320.3, 394.3,
     485.5, 597.8, 736, 906.2, 1116, 1374, 1692, 2083, 2564, 3157, 3887, 4786,
     5893, 7256, 8934, 1.1e+04, 1.354e+04, 1.668e+04];
+export const RS_HIHAT_RINGS: bool = true;
+export const RS_HIHAT_TAIL_FROM: i32 = 22;   // the frame the tail starts from
+// tail: decay after the last frame, dB/s, per band and per tone harmonic
+export const RS_HIHAT_TAIL: StaticArray<f32> = [
+    223, 223, 223, 233.1, 245.6, 258.7, 272.5, 287, 302.3, 318.5, 335.5, 353.4,
+    372.3, 392.1, 413.1, 435.1, 458.3, 482.8, 508.6, 535.7, 564.3, 594.5, 626.2, 659.6,
+    694.8, 731.9, 771, 812.2, 855.5, 901.2];
+export const RS_HIHAT_TONE_TAIL: StaticArray<f32> = [
+    0];
 // noise level per frame and band (frame-major): as the sample, 8-bit noise and all
 export const RS_HIHAT_NOISE: StaticArray<f32> = [
     0.001213, 0.02013, 0.0003284, 0.01369, 0, 0.001611, 0.0015, 0.0014, 0.003277, 0.05302, 0.01416, 0.007282,
@@ -720,6 +738,15 @@ export const RS_BOOGIE_CENTRES: StaticArray<f32> = [
     40, 48.22, 58.12, 70.05, 84.44, 101.8, 122.7, 147.9, 178.3, 214.9, 259, 312.2,
     376.3, 453.6, 546.7, 659, 794.4, 957.5, 1154, 1391, 1677, 2021, 2437, 2937,
     3540, 4267, 5144, 6200, 7473, 9008, 1.086e+04, 1.309e+04, 1.578e+04];
+export const RS_BOOGIE_RINGS: bool = true;
+export const RS_BOOGIE_TAIL_FROM: i32 = 116;   // the frame the tail starts from
+// tail: decay after the last frame, dB/s, per band and per tone harmonic
+export const RS_BOOGIE_TAIL: StaticArray<f32> = [
+    37.95, 37.95, 37.95, 39.04, 40.91, 42.87, 44.92, 47.06, 49.31, 51.67, 54.14, 56.73,
+    59.44, 62.28, 65.26, 68.38, 71.65, 75.07, 78.66, 82.42, 86.36, 90.49, 94.82, 99.35,
+    104.1, 109.1, 114.3, 119.8, 125.5, 131.5, 137.8, 144.4, 151.3];
+export const RS_BOOGIE_TONE_TAIL: StaticArray<f32> = [
+    0];
 // noise level per frame and band (frame-major): as the sample, 8-bit noise and all
 export const RS_BOOGIE_NOISE: StaticArray<f32> = [
     0.01083, 0.008207, 0.006588, 0.000315, 0.0002424, 0.009817, 0.003651, 0.0005178, 0.0002973, 0, 0, 0,
@@ -1780,6 +1807,15 @@ export const RS_SNARE_CENTRES: StaticArray<f32> = [
     40, 48.22, 58.12, 70.05, 84.44, 101.8, 122.7, 147.9, 178.3, 214.9, 259, 312.2,
     376.3, 453.6, 546.7, 659, 794.4, 957.5, 1154, 1391, 1677, 2021, 2437, 2937,
     3540, 4267, 5144, 6200, 7473, 9008, 1.086e+04, 1.309e+04, 1.578e+04];
+export const RS_SNARE_RINGS: bool = true;
+export const RS_SNARE_TAIL_FROM: i32 = 123;   // the frame the tail starts from
+// tail: decay after the last frame, dB/s, per band and per tone harmonic
+export const RS_SNARE_TAIL: StaticArray<f32> = [
+    35.74, 35.74, 35.74, 36.77, 38.53, 40.37, 42.3, 44.32, 46.44, 48.66, 50.99, 53.43,
+    55.98, 58.66, 61.46, 64.4, 67.48, 70.7, 74.08, 77.63, 81.34, 85.22, 89.3, 93.57,
+    98.04, 102.7, 107.6, 112.8, 118.2, 123.8, 129.7, 135.9, 142.4];
+export const RS_SNARE_TONE_TAIL: StaticArray<f32> = [
+    0];
 // noise level per frame and band (frame-major): as the sample, 8-bit noise and all
 export const RS_SNARE_NOISE: StaticArray<f32> = [
     0, 0, 0.001515, 0, 0.2537, 1.812, 0.8155, 0.01038, 0.08911, 0.9785, 0.02451, 0.03157,
@@ -2897,6 +2933,15 @@ export const RS_REVSNARE_CENTRES: StaticArray<f32> = [
     40, 48.72, 59.33, 72.26, 88.01, 107.2, 130.6, 159, 193.7, 235.9, 287.3, 349.9,
     426.1, 519, 632, 769.8, 937.5, 1142, 1391, 1694, 2063, 2512, 3060, 3727,
     4539, 5528, 6733, 8200, 9987, 1.216e+04, 1.481e+04];
+export const RS_REVSNARE_RINGS: bool = false;
+export const RS_REVSNARE_TAIL_FROM: i32 = 68;   // the frame the tail starts from
+// tail: decay after the last frame, dB/s, per band and per tone harmonic
+export const RS_REVSNARE_TAIL: StaticArray<f32> = [
+    10, 10, 10, 10.37, 10.89, 11.44, 12.02, 12.63, 13.27, 13.94, 14.64, 15.38,
+    16.16, 16.98, 17.83, 18.73, 19.68, 20.67, 21.72, 22.82, 23.97, 25.18, 26.45, 27.79,
+    29.19, 30.67, 32.22, 33.84, 35.55, 37.35, 39.24];
+export const RS_REVSNARE_TONE_TAIL: StaticArray<f32> = [
+    0];
 // noise level per frame and band (frame-major): as the sample, 8-bit noise and all
 export const RS_REVSNARE_NOISE: StaticArray<f32> = [
     0.03161, 0, 0.000161, 0.00311, 0.04436, 0.02141, 0.004218, 0.004842, 0, 0.02002, 0.1172, 0,
