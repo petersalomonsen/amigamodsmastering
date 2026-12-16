@@ -7,3 +7,4 @@
 *.json text diff
 *.dsp text diff
 faust/protracker/samples/*.ts text -diff
+*.py text diff

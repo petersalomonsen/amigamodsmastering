@@ -45,6 +45,8 @@ export function initializeMidiSynth(): void {
 
     // the drums: rebuilt from the measurements of the module's samples (true), or the designed ones (false)
     setup.drumsResynth = true;
+    setup.drumsDenoise = 1.0;           // 0 = with the samples' 8-bit noise, 1 = without
+    setup.drumsAir = 1.0;               // 0 = the samples' bandwidth (6-11 kHz), 1 = air up to 16-18 kHz
     setup.bowDetuneCents = 4.0;         // between the two players on each chord note: wider = fatter
     setup.bowVibratoCents = 9.0;
     setup.bowVibratoHz = 5.2;
@@ -182,7 +184,7 @@ export function initializeMidiSynth(): void {
     mixer.room.damping = 6000;
 
     // --- mastering: set by auto_master / the mastering specialist (probe_mix measures the result) ---
-    mastering.gainDb = -2.7;
+    mastering.gainDb = -3.9;
     mastering.lowMonoHz = 120;
     mastering.limiterCeilingDb = -2.2;
     mastering.lowThresholdDb = -12.0;   // gentle glue: 1.5:1 from -12 dB, slow enough not to pump

@@ -20,12 +20,12 @@ import { Amigaroom } from '../amigaroom';
 import { ProTrackerEngine } from '../protracker/engine';
 import { MpianoDsp, MpianoEffectDsp } from '../mpiano';
 import {
-    RS_FRAME_SECONDS, RS_BANDS,
-    RS_KICK_FRAMES, RS_KICK_HARMONICS, RS_KICK_Q, RS_KICK_SEED, RS_KICK_CENTRES, RS_KICK_NOISE, RS_KICK_PHASE, RS_KICK_TONE,
-    RS_HIHAT_FRAMES, RS_HIHAT_HARMONICS, RS_HIHAT_Q, RS_HIHAT_SEED, RS_HIHAT_CENTRES, RS_HIHAT_NOISE, RS_HIHAT_PHASE, RS_HIHAT_TONE,
-    RS_BOOGIE_FRAMES, RS_BOOGIE_HARMONICS, RS_BOOGIE_Q, RS_BOOGIE_SEED, RS_BOOGIE_CENTRES, RS_BOOGIE_NOISE, RS_BOOGIE_PHASE, RS_BOOGIE_TONE,
-    RS_SNARE_FRAMES, RS_SNARE_HARMONICS, RS_SNARE_Q, RS_SNARE_SEED, RS_SNARE_CENTRES, RS_SNARE_NOISE, RS_SNARE_PHASE, RS_SNARE_TONE,
-    RS_REVSNARE_FRAMES, RS_REVSNARE_HARMONICS, RS_REVSNARE_Q, RS_REVSNARE_SEED, RS_REVSNARE_CENTRES, RS_REVSNARE_NOISE, RS_REVSNARE_PHASE, RS_REVSNARE_TONE,
+    RS_FRAME_SECONDS, RS_MAX_BANDS,
+    RS_KICK_FRAMES, RS_KICK_HARMONICS, RS_KICK_Q, RS_KICK_SEED, RS_KICK_BANDS, RS_KICK_CENTRES, RS_KICK_NOISE, RS_KICK_CLEAN, RS_KICK_AIR, RS_KICK_PHASE, RS_KICK_TONE,
+    RS_HIHAT_FRAMES, RS_HIHAT_HARMONICS, RS_HIHAT_Q, RS_HIHAT_SEED, RS_HIHAT_BANDS, RS_HIHAT_CENTRES, RS_HIHAT_NOISE, RS_HIHAT_CLEAN, RS_HIHAT_AIR, RS_HIHAT_PHASE, RS_HIHAT_TONE,
+    RS_BOOGIE_FRAMES, RS_BOOGIE_HARMONICS, RS_BOOGIE_Q, RS_BOOGIE_SEED, RS_BOOGIE_BANDS, RS_BOOGIE_CENTRES, RS_BOOGIE_NOISE, RS_BOOGIE_CLEAN, RS_BOOGIE_AIR, RS_BOOGIE_PHASE, RS_BOOGIE_TONE,
+    RS_SNARE_FRAMES, RS_SNARE_HARMONICS, RS_SNARE_Q, RS_SNARE_SEED, RS_SNARE_BANDS, RS_SNARE_CENTRES, RS_SNARE_NOISE, RS_SNARE_CLEAN, RS_SNARE_AIR, RS_SNARE_PHASE, RS_SNARE_TONE,
+    RS_REVSNARE_FRAMES, RS_REVSNARE_HARMONICS, RS_REVSNARE_Q, RS_REVSNARE_SEED, RS_REVSNARE_BANDS, RS_REVSNARE_CENTRES, RS_REVSNARE_NOISE, RS_REVSNARE_CLEAN, RS_REVSNARE_AIR, RS_REVSNARE_PHASE, RS_REVSNARE_TONE,
 } from './drumdata';
 import {
     SR, Noise, Saw, Pulse, Sine, SVF, OnePole, Mode, Peak, Ensemble, PingPong, Delay,
@@ -95,6 +95,8 @@ export class SynthSetup {
 
     // strings (U-110 string pad chords)
     drumsResynth: bool = false;    // true: the drums rebuilt from the samples' measurements (ResynthDrumVoice); false: DrumVoice
+    drumsDenoise: f32 = 1.0;       // resynthesised drums: 0 = with the samples' 8-bit noise, 1 = without
+    drumsAir: f32 = 1.0;           // resynthesised drums: 0 = the samples' bandwidth, 1 = up to 16-18 kHz
     stringsBowed: bool = false;    // true: bowed waveguide strings (BowedStringsVoice); false: saws (StringsVoice)
     bowPressure: f32 = 0.35;       // bow force at full volume: higher = grittier, brighter
     bowPressureFromVolume: f32 = 0.6;   // how much the volume swells press the bow harder
@@ -709,6 +711,8 @@ export class DrumVoice extends Voice {
  * restarted from the same seeds on every hit so that every hit is the same,
  * plus for the kick an oscillator whose phase follows the sample's zero
  * crossings, with 12 harmonics whose levels and phases change every 2 ms.
+ * setup.drumsDenoise takes the samples' 8-bit noise out, setup.drumsAir adds the
+ * bands above the samples' top (they were sampled at 12-22 kHz).
  * Pitch works like a sample: hz is the playback ratio (1 at the module's note),
  * so the frames run faster and every frequency goes up with it.
  */
@@ -718,39 +722,46 @@ export class ResynthDrumVoice extends Voice {
     harmonics: i32 = 0;
     q: f32 = 1;
     seed: u32 = 1;
+    nb: i32 = 0;
     centres: StaticArray<f32> = RS_KICK_CENTRES;
-    noiseLevels: StaticArray<f32> = RS_KICK_NOISE;
+    noiseRaw: StaticArray<f32> = RS_KICK_NOISE;
+    noiseClean: StaticArray<f32> = RS_KICK_CLEAN;
+    noiseAir: StaticArray<f32> = RS_KICK_AIR;
+    levels: StaticArray<f32> = new StaticArray<f32>(0);   // this hit's band levels, frame-major
+    levelsDenoise: f32 = -1;
+    levelsAir: f32 = -1;
     phase: StaticArray<f32> = RS_KICK_PHASE;
     tone: StaticArray<f32> = RS_KICK_TONE;
-    bandA: StaticArray<SVF> = new StaticArray<SVF>(RS_BANDS);
-    bandB: StaticArray<SVF> = new StaticArray<SVF>(RS_BANDS);
-    noise: StaticArray<Noise> = new StaticArray<Noise>(RS_BANDS);
-    bandOn: StaticArray<bool> = new StaticArray<bool>(RS_BANDS);
+    bandA: StaticArray<SVF> = new StaticArray<SVF>(RS_MAX_BANDS);
+    bandB: StaticArray<SVF> = new StaticArray<SVF>(RS_MAX_BANDS);
+    noise: StaticArray<Noise> = new StaticArray<Noise>(RS_MAX_BANDS);
+    bandOn: StaticArray<bool> = new StaticArray<bool>(RS_MAX_BANDS);
     ratio: f32 = 1;
     step: f64 = 0;          // frames per output sample
     pos: f64 = 0;
 
     constructor(setup: SynthSetup, patch: i32, seed: u32) {
         super(setup, patch);
-        for (let b = 0; b < RS_BANDS; b++) {
+        for (let b = 0; b < RS_MAX_BANDS; b++) {
             this.bandA[b] = new SVF();
             this.bandB[b] = new SVF();
             this.noise[b] = new Noise(1);
         }
         if (patch == PATCH_HIHAT) {
             this.frames = RS_HIHAT_FRAMES; this.harmonics = RS_HIHAT_HARMONICS; this.q = RS_HIHAT_Q; this.seed = RS_HIHAT_SEED;
-            this.centres = RS_HIHAT_CENTRES; this.noiseLevels = RS_HIHAT_NOISE; this.phase = RS_HIHAT_PHASE; this.tone = RS_HIHAT_TONE;
+            this.nb = RS_HIHAT_BANDS; this.centres = RS_HIHAT_CENTRES; this.noiseRaw = RS_HIHAT_NOISE; this.noiseClean = RS_HIHAT_CLEAN; this.noiseAir = RS_HIHAT_AIR; this.phase = RS_HIHAT_PHASE; this.tone = RS_HIHAT_TONE;
         } else if (patch == PATCH_BOOGIE) {
             this.frames = RS_BOOGIE_FRAMES; this.harmonics = RS_BOOGIE_HARMONICS; this.q = RS_BOOGIE_Q; this.seed = RS_BOOGIE_SEED;
-            this.centres = RS_BOOGIE_CENTRES; this.noiseLevels = RS_BOOGIE_NOISE; this.phase = RS_BOOGIE_PHASE; this.tone = RS_BOOGIE_TONE;
+            this.nb = RS_BOOGIE_BANDS; this.centres = RS_BOOGIE_CENTRES; this.noiseRaw = RS_BOOGIE_NOISE; this.noiseClean = RS_BOOGIE_CLEAN; this.noiseAir = RS_BOOGIE_AIR; this.phase = RS_BOOGIE_PHASE; this.tone = RS_BOOGIE_TONE;
         } else if (patch == PATCH_SNARE) {
             this.frames = RS_SNARE_FRAMES; this.harmonics = RS_SNARE_HARMONICS; this.q = RS_SNARE_Q; this.seed = RS_SNARE_SEED;
-            this.centres = RS_SNARE_CENTRES; this.noiseLevels = RS_SNARE_NOISE; this.phase = RS_SNARE_PHASE; this.tone = RS_SNARE_TONE;
+            this.nb = RS_SNARE_BANDS; this.centres = RS_SNARE_CENTRES; this.noiseRaw = RS_SNARE_NOISE; this.noiseClean = RS_SNARE_CLEAN; this.noiseAir = RS_SNARE_AIR; this.phase = RS_SNARE_PHASE; this.tone = RS_SNARE_TONE;
         } else if (patch == PATCH_REVSNARE) {
             this.frames = RS_REVSNARE_FRAMES; this.harmonics = RS_REVSNARE_HARMONICS; this.q = RS_REVSNARE_Q; this.seed = RS_REVSNARE_SEED;
-            this.centres = RS_REVSNARE_CENTRES; this.noiseLevels = RS_REVSNARE_NOISE; this.phase = RS_REVSNARE_PHASE; this.tone = RS_REVSNARE_TONE;
+            this.nb = RS_REVSNARE_BANDS; this.centres = RS_REVSNARE_CENTRES; this.noiseRaw = RS_REVSNARE_NOISE; this.noiseClean = RS_REVSNARE_CLEAN; this.noiseAir = RS_REVSNARE_AIR; this.phase = RS_REVSNARE_PHASE; this.tone = RS_REVSNARE_TONE;
         } else {
             this.frames = RS_KICK_FRAMES; this.harmonics = RS_KICK_HARMONICS; this.q = RS_KICK_Q; this.seed = RS_KICK_SEED;
+            this.nb = RS_KICK_BANDS;
         }
     }
 
@@ -759,7 +770,8 @@ export class ResynthDrumVoice extends Voice {
         this.ratio = r;
         this.step = <f64>r / (<f64>RS_FRAME_SECONDS * <f64>SR);
         this.pos = 0.5 * this.step - 0.5;     // frame k sits at the centre of its 2 ms
-        for (let b = 0; b < RS_BANDS; b++) {
+        this.makeLevels();
+        for (let b = 0; b < this.nb; b++) {
             const f = this.centres[b] * r;
             this.bandOn[b] = f < SR * 0.45;
             if (this.bandOn[b]) { this.bandA[b].set(f, this.q); this.bandB[b].set(f, this.q); }
@@ -767,6 +779,19 @@ export class ResynthDrumVoice extends Voice {
             // the same noise on every hit (the generators the analysis picked), like a sample
             this.noise[b].s = this.seed * 31 + <u32>b * 0x9E3779B1 + 1;
         }
+    }
+
+    /** This hit's levels: the sample's, cleaned of its 8-bit noise and with air, as set. */
+    makeLevels(): void {
+        const d = this.setup.drumsDenoise, a = this.setup.drumsAir;
+        const n = this.frames * this.nb;
+        if (this.levels.length == n && d == this.levelsDenoise && a == this.levelsAir) return;
+        if (this.levels.length != n) this.levels = new StaticArray<f32>(n);
+        for (let i = 0; i < n; i++) {
+            const r = this.noiseRaw[i], c = this.noiseClean[i], e = this.noiseAir[i];
+            this.levels[i] = Mathf.sqrt((1.0 - d) * r * r + d * c * c + a * e * e);
+        }
+        this.levelsDenoise = d; this.levelsAir = a;
     }
 
     frame(hz: f32): void {
@@ -783,8 +808,8 @@ export class ResynthDrumVoice extends Voice {
         const end: f32 = p > <f64>last ? <f32>(<f64>last + 1.0 - p) : 1.0;
 
         let y: f32 = 0;
-        const nb = RS_BANDS;
-        const lv = this.noiseLevels;
+        const nb = this.nb;
+        const lv = this.levels;
         for (let b = 0; b < nb; b++) {
             if (!this.bandOn[b]) continue;
             const g0 = unchecked(lv[k0 * nb + b]), g1 = unchecked(lv[k1 * nb + b]);

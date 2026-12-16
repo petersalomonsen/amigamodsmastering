@@ -13,6 +13,16 @@ Paula, at the note the module plays it at) and split into
     solved through the bands' overlap and smoothed over a few periods of each
     band's centre, then corrected band by band against the sample.
 
+and, for the hi-fi version, two more tables per drum:
+  - clean: the levels with the sample's 8-bit quantization noise taken out. It is
+    white, at (one step)^2 / 12 over the sample's bandwidth, so its share of each
+    band is known and is subtracted from the band's power;
+  - air: bands above the sample's top (it was sampled at 12-22 kHz), up to 18 kHz,
+    continuing each frame's level along the drum's spectral slope over the octaves
+    below. The bands near the top, where the replay's filter rolls off, get the
+    difference.
+The voice mixes them by setup.drumsDenoise and setup.drumsAir.
+
 usage (needs numpy, scipy):
   node tools/render.mjs instrument-test renders/test-samples.wav --synth tracks/instrument-test/samples.ts
   python tools/drum-resynth.py [renders/test-samples.wav]      # writes faust/synth/drumdata.ts
@@ -36,6 +46,9 @@ DRUMS = [('KICK', 1, 1014, 285, 6200), ('HIHAT', 5, 1406, 160, 11000), ('BOOGIE'
          ('SNARE', 7, 3284, 285, 6200), ('REVSNARE', 8, 2572, 214, 8200)]
 TONE_HARMONICS = {'KICK': 12}
 SEEDS = 48                    # noise generators tried per drum
+AIR_TOP = 18000.0             # the air bands go up to here
+AIR_SLOPE = -6.0              # dB/octave, at least, above the sample's top
+MAX_BANDS = 40
 
 
 class SVF:
@@ -205,6 +218,55 @@ def band_distance(a, b):
     return np.mean(np.abs(A - B)[m])
 
 
+def sample_bytes():
+    src = open(os.path.join(ROOT, 'faust/protracker/samples/sonicdreams.ts')).read()
+    info = src[src.index('SAMPLE_INFO'):]; info = info[info.index('[') + 1:info.index(']')]
+    data = src[src.index('SAMPLE_DATA'):]; data = data[data.index('[') + 1:data.index(']')]
+    import re
+    num = lambda t: [int(v) for v in re.findall(r'-?\d+', re.sub(r'//[^\n]*', '', t))]
+    return np.array(num(info)).reshape(-1, 6), np.array(num(data), dtype=float)
+
+
+def hifi(x, G, cf, q, sample_no, period, top):
+    """clean (quantization noise out) and air (bands above the top) tables"""
+    info, data = sample_bytes()
+    off, length = info[sample_no - 1][0], info[sample_no - 1][1]
+    raw = data[off:off + length]
+    step = np.sqrt(np.mean(x ** 2)) / np.sqrt(np.mean(raw ** 2))     # one 8-bit step at the render's level
+    rate = PAL / period
+    # quantization noise: variance step^2/12, white from 0 to rate/2: a band inside gets
+    # (step^2/12) * (SR/rate) per unit of unit-variance noise
+    floor = np.where(cf < 0.45 * rate, step ** 2 / 12.0 * (SR / rate), 0.0)
+    C2 = np.maximum(G ** 2 - floor[:, None], 0.0)
+    # air: the bands above, same spacing, up to AIR_TOP
+    ratio = cf[1] / cf[0]
+    ext = []
+    c = cf[-1] * ratio
+    while c <= AIR_TOP: ext.append(c); c *= ratio
+    cf_all = np.concatenate([cf, ext])
+    nb_all = len(cf_all)
+    assert nb_all <= MAX_BANDS
+    # anchor: the two highest bands clear of the replay filter's roll-off, per frame
+    clear = np.where(cf <= 0.7 * (rate / 2))[0][-2:]
+    ref = np.mean(np.log2(cf[clear]))
+    level = C2[clear].mean(0)
+    # slope: the drum's own over the octave and a half below the anchor, but at least
+    # AIR_SLOPE (acoustic drums fall off up there; 8-bit samples often rise to their top)
+    fit = (cf >= cf[clear[-1]] / 2.8) & (cf <= cf[clear[-1]])
+    P = C2[fit].mean(1) + 1e-20
+    slope = np.polyfit(np.log2(cf[fit]) - ref, 10 * np.log10(P), 1, w=np.sqrt(P / P.max()))[0]
+    slope = float(np.clip(slope, -12.0, AIR_SLOPE))
+    A2 = np.zeros((nb_all, G.shape[1]))
+    for b, c in enumerate(cf_all):
+        e = level * 10 ** (slope * (np.log2(c) - ref) / 10)
+        if b < len(cf):
+            if c > 0.7 * (rate / 2): A2[b] = np.maximum(e - C2[b], 0.0)   # the replay filter's roll-off
+        else:
+            A2[b] = e
+    pad = lambda M: np.vstack([M, np.zeros((nb_all - M.shape[0], M.shape[1]))])
+    return cf_all, pad(G), pad(np.sqrt(C2)), np.sqrt(A2), slope, 10 * np.log10(np.sum(floor) + 1e-20)
+
+
 def fmt(a, per_line=12):
     vals = ['%.4g' % v for v in np.asarray(a).ravel()]
     return ',\n'.join('    ' + ', '.join(vals[i:i + per_line]) for i in range(0, len(vals), per_line))
@@ -218,7 +280,7 @@ def main():
            '// module\'s drum samples by tools/drum-resynth.py. Do not edit: run the tool again.',
            '// Frames are %d samples at 44.1 kHz (%.3f ms) of the sample played at the module\'s note.' % (HOP, HOP / SR * 1000),
            '', 'export const RS_FRAME_SECONDS: f32 = %.9f;' % (HOP / SR),
-           'export const RS_BANDS: i32 = %d;' % NB, '']
+           'export const RS_MAX_BANDS: i32 = %d;' % MAX_BANDS, '']
     for name, i, length, period, top in DRUMS:
         x = hits[name]; n = len(x)
         H = TONE_HARMONICS.get(name, 0)
@@ -228,19 +290,28 @@ def main():
             tone = tone_synth(phf, C, n)
         cf, q, G, seed, nz = noise_model(x - tone, top)
         nfr = G.shape[1]
+        sample_no = {'KICK': 2, 'HIHAT': 6, 'BOOGIE': 7, 'SNARE': 8, 'REVSNARE': 9}[name]
+        cf_all, Gn, Gc, Ga, slope, floor_db = hifi(x - tone, G, cf, q, sample_no, period, top)
         if check:
             y = tone + nz
             r = lambda v: 20 * np.log10(np.sqrt(np.mean(v ** 2)))
             print('%-8s %3d frames  level sample %.1f dB, resynthesis %.1f dB  band distance %.2f dB'
                   % (name, nfr, r(x), r(y), band_distance(x, y)))
+            print('         hi-fi: 8-bit noise %.1f dB of power removed per band, %d air bands up to %.0f Hz along %.1f dB/octave'
+                  % (floor_db - 10 * np.log10(NB), len(cf_all) - NB, cf_all[-1], slope))
         out.append('// %s: %d frames, %d tone harmonics' % (name.lower(), nfr, H))
         out.append('export const RS_%s_FRAMES: i32 = %d;' % (name, nfr))
         out.append('export const RS_%s_HARMONICS: i32 = %d;' % (name, H))
         out.append('export const RS_%s_Q: f32 = %.5f;' % (name, q))
         out.append('export const RS_%s_SEED: u32 = %d;' % (name, seed))
-        out.append('export const RS_%s_CENTRES: StaticArray<f32> = [\n%s];' % (name, fmt(cf)))
-        out.append('// noise level per frame and band (frame-major)')
-        out.append('export const RS_%s_NOISE: StaticArray<f32> = [\n%s];' % (name, fmt(G.T)))
+        out.append('export const RS_%s_BANDS: i32 = %d;' % (name, len(cf_all)))
+        out.append('export const RS_%s_CENTRES: StaticArray<f32> = [\n%s];' % (name, fmt(cf_all)))
+        out.append('// noise level per frame and band (frame-major): as the sample, 8-bit noise and all')
+        out.append('export const RS_%s_NOISE: StaticArray<f32> = [\n%s];' % (name, fmt(Gn.T)))
+        out.append('// the same without the 8-bit quantization noise')
+        out.append('export const RS_%s_CLEAN: StaticArray<f32> = [\n%s];' % (name, fmt(Gc.T)))
+        out.append('// air: above the sample\'s top (added as power)')
+        out.append('export const RS_%s_AIR: StaticArray<f32> = [\n%s];' % (name, fmt(Ga.T)))
         if H:
             out.append('// tone phase (radians) at each frame centre')
             out.append('export const RS_%s_PHASE: StaticArray<f32> = [\n%s];' % (name, fmt(phf)))
@@ -255,4 +326,5 @@ def main():
     print('wrote', os.path.relpath(path, ROOT), '(%d kB)' % (os.path.getsize(path) // 1024))
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -53,6 +53,17 @@ samples (`ResynthDrumVoice`, parameters in `faust/synth/drumdata.ts`, written by
 - **Levels:** within 1 dB of each sample before gain.
 - **The full mix:** its spectrum is within 1 dB of the sample version's.
 
+**Hi-fi:** the samples' faults are taken out, and their character is kept:
+
+- **8-bit noise** (`setup.drumsDenoise`, 0–1): the quantization noise of the 8-bit samples is
+  white, at one step²/12 over the sample's bandwidth. Its share of each band is subtracted
+  from the band's power. The step is measured: sample bytes against the render.
+- **Air** (`setup.drumsAir`, 0–1): the samples were made at 12–22 kHz, so nothing was above
+  6.2 kHz (11 kHz for the hi-hat). Extra bands up to about 16 kHz continue each frame's level
+  from the highest clean bands, falling off at least 6 dB per octave. The bands where the
+  replay filter rolls off get the difference.
+- **Below 4 kHz** the drums match the samples octave by octave.
+
 `setup.drumsResynth = false` gives the earlier, designed drums below (and their `kick…` and
 `hihat…` settings).
 
