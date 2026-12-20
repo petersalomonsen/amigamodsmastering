@@ -170,6 +170,8 @@ note, ringing on into the reverb. `song-original.js` keeps the module as written
 | `tools/render.mjs` | offline render and loudness report through the app's own toolchain (`--auto` masters); warns about samples without a patch |
 | `tools/instrument-test.mjs`, `tools/compare.py` | the instrument calibration: every sample on its own, synth against sample |
 | `tools/remove-echoes.mjs` | takes hand-written echoes out of a `song.js` |
+| `shaders/shader_starfield.glsl` | the visuals: a 3D starfield, the camera flying in and out, panning and rolling; repeats every 8 s |
+| `artwork/cover.png`, `tools/cover.mjs` | the cover (3000×3000): the piano part in the app's song editor over the starfield, neon title (`node tools/cover.mjs`, with the app's dev server running) |
 | `tools/drum-resynth.py`, `faust/synth/drumdata.ts` | measures the drum samples (from the instrument test's sample render) and writes the parameters the drum voice plays |
 
 Tools need a checkout of the app at `../javascriptmusic` (or set `JAVASCRIPTMUSIC`).

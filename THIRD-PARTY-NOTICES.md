@@ -104,3 +104,13 @@ for commercial products:
 - **VT323**, Copyright 2011 The VT323 Project Authors (`tools/fonts/vt323-OFL.txt`)
 - **Monoton**, Copyright (c) 2011 Vernon Adams, Reserved Font Name "Monoton"
   (`tools/fonts/monoton-OFL.txt`)
+
+## Fonts (cover)
+
+`tools/cover.mjs` uses two fonts from Google Fonts, kept in `tools/fonts/` with their
+licenses. Both are under the SIL Open Font License 1.1, which allows their use in artwork
+for commercial products:
+
+- **Monoton**, Copyright (c) 2011 Vernon Adams, Reserved Font Name "Monoton"
+  (`tools/fonts/monoton-OFL.txt`)
+- **VT323**, Copyright 2011 The VT323 Project Authors (`tools/fonts/vt323-OFL.txt`)
