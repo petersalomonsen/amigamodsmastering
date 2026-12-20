@@ -168,6 +168,7 @@ note, ringing on into the reverb. `song-original.js` keeps the module as written
 | `faust/amigaroom.*` | Zita reverb: the synth mix's reverb send, and the room on the sample version |
 | `faust/amigastereo.*`, `faust/amigaair.*` | stereo width and exciter, used on the sample version |
 | `tools/render.mjs` | offline render and loudness report through the app's own toolchain (`--auto` masters); warns about samples without a patch |
+| `tools/export-game.mjs` | the synth as a wasm library and the song as named sections (`game-music-v1`) for a game: `node tools/export-game.mjs <out dir>`. Each section is a run of order positions that loops on its own, entered at any row; played in order through the game's sequencer it is sample-identical to the app |
 | `tools/instrument-test.mjs`, `tools/compare.py` | the instrument calibration: every sample on its own, synth against sample |
 | `tools/remove-echoes.mjs` | takes hand-written echoes out of a `song.js` |
 | `shaders/shader_starfield.glsl` | the visuals: a 3D starfield, the camera flying in and out, panning and rolling; repeats every 8 s |
