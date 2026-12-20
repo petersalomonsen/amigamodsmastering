@@ -1,7 +1,11 @@
 # Sonic Dreams: synth remaster
 
-*Sonic Dreams* is a ProTracker module I made on the Amiga in the early 1990s (from
-`amigastuff/music/sonic-dreams`). This repo is a [WebAssembly Music](https://webassemblymusic.pages.dev/)
+*Sonic Dreams* is a ProTracker module I made on the Amiga in February 1991. It is the
+soundtrack of Pure Metal Coders'
+[*Designer Intro*](https://demozoo.org/productions/88615/) (code by Designer, graphics by
+Ramjet), released at the Amega Party on 29 June 1991
+([video](https://www.youtube.com/watch?v=3FKr6Kgndbc)). The module comes from
+`amigastuff/music/sonic-dreams`. This repo is a [WebAssembly Music](https://webassemblymusic.pages.dev/)
 project that plays the module's sequence **exactly as written**, but with every
 8-bit sample replaced by a synthesised instrument running at the full output rate.
 
