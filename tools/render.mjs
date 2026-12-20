@@ -43,7 +43,28 @@ walk(path.join(root, 'faust'));
 const target = resolveTarget({ target: opt('target', 'streaming') });
 let t = Date.now();
 const songPath = opt('song', path.join(root, 'tracks', id, 'song.js'));   // --song: another sequence
-const events = await compileSong(fs.readFileSync(songPath, 'utf8'));
+const songSource = fs.readFileSync(songPath, 'utf8');
+const events = await compileSong(songSource);
+
+// A synth build that maps samples to patches (setup.patchForSample) plays any
+// sample it does not map on the original Paula voice, with the module's sample
+// data. Warn about every sample number the patterns use without a patch.
+{
+    const synthSource = files['mixes/midi.mix.ts'];
+    const mapped = new Set([...synthSource.matchAll(/patchForSample\[0x([0-9A-Fa-f]+)\]\s*=/g)].map(m => parseInt(m[1], 16)));
+    if (mapped.size) {
+        const used = new Map();   // sample -> first "pattern p row r ch c"
+        for (const m of songSource.matchAll(/patterns\[(\d+)\] = `\n([\s\S]*?)`/g)) {
+            m[2].trim().split('\n').forEach((line, row) => line.split('|').forEach((cell, ch) => {
+                const sm = cell.trim().match(/^\S{3} ([0-9A-Fa-f]{2}) /);
+                const smp = sm ? parseInt(sm[1], 16) : 0;
+                if (smp && !used.has(smp)) used.set(smp, `pattern ${m[1]} row ${row} ch ${ch}`);
+            }));
+        }
+        for (const [smp, where] of used) if (!mapped.has(smp))
+            console.error(`WARNING: sample ${smp.toString(16).toUpperCase().padStart(2, '0')} has no patch in ${path.relative(root, synthPath)} (first used ${where}): it plays on the original Paula voice`);
+    }
+}
 console.error(`song: ${events.length} events in ${Date.now() - t} ms`);
 
 async function renderAndMeasure(synthSource) {

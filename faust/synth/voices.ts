@@ -1090,7 +1090,13 @@ export class SynthChannel extends MidiChannel {
         if (e.triggerCount[i] != this.lastTrigger) {
             this.lastTrigger = e.triggerCount[i];
             // the pitch belongs to the new patch
-            const sample = e.triggerSample[i];
+            let sample = e.triggerSample[i];
+            // a note on an empty sample: Paula would keep looping the previous one;
+            // the empty sample's own number lets the setup give it a patch
+            if (sample < 0) {
+                const n = e.channels[i].n_samplenum;
+                if (n >= 0 && e.sampleInfo[n * 6 + 1] == 0 && s.patchForSample[n + 1] != PATCH_NONE) sample = n;
+            }
             const patch = sample >= 0 ? s.patchForSample[sample + 1] : PATCH_NONE;
             this.hz = s.refHz[patch] * semisToRatio(periodToSemis(<f32>period));
             this.trigger(sample, vol);

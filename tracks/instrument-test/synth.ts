@@ -11,7 +11,7 @@
 // same song on the original 8-bit samples, for comparison.
 import { midichannels, Mastering } from '../mixes/globalimports';
 import { ProTrackerEngine } from '../faust/protracker/engine';
-import { SAMPLE_DATA, SAMPLE_INFO } from '../faust/protracker/samples/sonicdreams';
+import { SAMPLE_INFO } from '../faust/protracker/samples/sonicdreams-info';
 import {
     SynthSetup, SynthChannel, mixer,
     BUS_PIANO, BUS_STRINGS, BUS_LEAD, BUS_KICK, BUS_SNARE, BUS_HIHAT, BUS_PERC,
@@ -19,7 +19,9 @@ import {
     PATCH_HIHAT, PATCH_BOOGIE, PATCH_SNARE, PATCH_REVSNARE,
 } from '../faust/synth/voices';
 
-const engine = new ProTrackerEngine(SAMPLE_DATA, SAMPLE_INFO);
+// no sample data: the replayer runs the module's logic on the sample headers alone, and
+// every note plays a synth voice, so no 1991 sample bytes are in this wasm
+const engine = new ProTrackerEngine(new StaticArray<i8>(0), SAMPLE_INFO);
 const setup = new SynthSetup();
 const mastering = new Mastering();
 

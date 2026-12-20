@@ -104,7 +104,17 @@ Notes on the approach:
   dynamics here. The waveguide's level still differs from key to key, so each of
   the 36 keys is matched to the sample over its strike, the first 0.6 s
   (`PIANO_KEY_DB` in `faust/synth/voices.ts`).
-- A sample number without a patch still plays the original sample through Paula.
+- **No sample data in the synth.** `synth.ts` gives the replayer the sample headers only
+  (`faust/protracker/samples/sonicdreams-info.ts`: lengths, loops, volumes), which is all
+  its logic needs, so none of the 1991 sample bytes are in the synth's wasm. Only
+  `synth-samples.ts`, the A/B version, uses `sonicdreams.ts` with the samples.
+- **Sample 0B** is empty in the module, but pattern 9 plays `B-2 0B C20` on channel 2:
+  ProTracker then keeps looping the channel's previous sample, the korg, so 0B is mapped
+  to the korg synth. A note on an empty sample is given the empty sample's number, so
+  the setup can map it.
+- A sample number without a patch would play on the Paula voice (silent here, as there
+  is no sample data). `tools/render.mjs` warns about every sample the patterns use
+  without a patch.
 
 ## The mix
 
@@ -157,7 +167,7 @@ note, ringing on into the reverb. `song-original.js` keeps the module as written
 | `faust/protracker/engine.ts` | the replayer and Paula emulation (pt2-clone port, from *The Lost Amiga Tunes*), now also exposing period, volume and note triggers per voice |
 | `faust/amigaroom.*` | Zita reverb: the synth mix's reverb send, and the room on the sample version |
 | `faust/amigastereo.*`, `faust/amigaair.*` | stereo width and exciter, used on the sample version |
-| `tools/render.mjs` | offline render and loudness report through the app's own toolchain (`--auto` masters) |
+| `tools/render.mjs` | offline render and loudness report through the app's own toolchain (`--auto` masters); warns about samples without a patch |
 | `tools/instrument-test.mjs`, `tools/compare.py` | the instrument calibration: every sample on its own, synth against sample |
 | `tools/remove-echoes.mjs` | takes hand-written echoes out of a `song.js` |
 | `tools/drum-resynth.py`, `faust/synth/drumdata.ts` | measures the drum samples (from the instrument test's sample render) and writes the parameters the drum voice plays |

@@ -112,6 +112,16 @@ samplesTs.push('];', '');
 const samplesPath = path.join(root, 'faust', 'protracker', 'samples', `${stem}.ts`);
 fs.mkdirSync(path.dirname(samplesPath), { recursive: true });
 fs.writeFileSync(samplesPath, samplesTs.join('\n'));
+// the headers alone, for synth builds that must not contain the sample data
+const infoTs = [
+    `// ${name}: sample headers only (no sample data) from ${path.basename(modPath)}, by tools/mod2song.mjs. Do not edit.`,
+    '// The replayer needs the lengths and loops to run the module\'s logic; the synth',
+    '// builds use this file, so no sample bytes end up in their wasm.',
+    '',
+    ...samplesTs.slice(2, samplesTs.indexOf('export const SAMPLE_DATA: StaticArray<i8> = [') - 1),
+    '',
+];
+fs.writeFileSync(path.join(path.dirname(samplesPath), `${stem}-info.ts`), infoTs.join('\n'));
 
 // ---- tracks/<id>/song.js
 const runtime = fs.readFileSync(path.join(repo, 'tools', 'protracker-runtime.js'), 'utf8');
