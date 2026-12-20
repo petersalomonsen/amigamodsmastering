@@ -190,6 +190,6 @@ Offline, the synth version renders at about 9× real time.
 
 ## License
 
-Copyright (c) 1993-2026 Peter Johan Salomonsen. All rights reserved: see [LICENSE](LICENSE).
+Copyright (c) 1991-2026 Peter Johan Salomonsen. All rights reserved: see [LICENSE](LICENSE).
 Third-party components (the pt2-clone replayer port, the Faust libraries) keep their own
 licenses: see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

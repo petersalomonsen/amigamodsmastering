@@ -1,5 +1,5 @@
 // Sonic Dreams
-// Peter J. Salomonsen, 1993. Converted from the ProTracker module sonic dreams.mod.
+// Peter J. Salomonsen, 1991. Converted from the ProTracker module sonic dreams.mod.
 //
 // The patterns below are the original module data, one line per row and one
 // cell per channel: note, sample (hex), effect (hex), as ProTracker shows them.

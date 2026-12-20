@@ -3,15 +3,18 @@
     {
       "name": "Sonic Dreams",
       "songfilename": "tracks/sonic-dreams/song.js",
-      "synthfilename": "tracks/sonic-dreams/synth.ts"
+      "synthfilename": "tracks/sonic-dreams/synth.ts",
+      "fragmentshader": "shaders/shader_starfield.glsl"
     },
     {
       "name": "Sonic Dreams (original samples)",
       "songfilename": "tracks/sonic-dreams/song-original.js",
-      "synthfilename": "tracks/sonic-dreams/synth-samples.ts"
+      "synthfilename": "tracks/sonic-dreams/synth-samples.ts",
+      "fragmentshader": "shaders/shader_starfield.glsl"
     }
   ],
   "name": "Sonic Dreams",
   "songfilename": "tracks/sonic-dreams/song.js",
-  "synthfilename": "tracks/sonic-dreams/synth.ts"
+  "synthfilename": "tracks/sonic-dreams/synth.ts",
+  "fragmentshader": "shaders/shader_starfield.glsl"
 }

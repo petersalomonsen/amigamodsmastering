@@ -1,5 +1,5 @@
 // Sonic Dreams
-// Peter J. Salomonsen, 1993. Converted from the ProTracker module sonic dreams.mod.
+// Peter J. Salomonsen, 1991. Converted from the ProTracker module sonic dreams.mod.
 //
 // The module exactly as written, echoes included: played by synth-samples.ts
 // (the original samples). song.js is the same with the piano's hand-made
