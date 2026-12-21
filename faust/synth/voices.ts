@@ -74,7 +74,8 @@ export const PATCH_SAX: i32 = 22;
 export const PATCH_SLAPBASS: i32 = 23;
 export const PATCH_BRASS: i32 = 24;     // fat synth brass (BrassVoice, SynthSetup.brass)
 export const PATCH_LEAD: i32 = 25;      // the lead sample re-engineered as harmonics over time (ResynthLeadVoice)
-export const NUM_PATCHES: i32 = 26;
+export const PATCH_JUPITER: i32 = 26;   // analogue brass, Jupiter-8 style, fitted to the lead sample (JupiterVoice)
+export const NUM_PATCHES: i32 = 27;
 /** The patches Sonic Dreams uses (its live instruments are 1 .. this - 1). */
 export const SONIC_DREAMS_PATCHES: i32 = 11;
 
@@ -191,6 +192,8 @@ export class SynthSetup {
 
     /** WaveVoice: the chip wave's shape and how it is fattened */
     chip: ChipParams = new ChipParams();
+    /** JupiterVoice: two oscillators, a 4-pole low-pass that opens at the attack */
+    jupiter: JupiterParams = new JupiterParams();
 
     // crash: metallic squares and noise, long decay
     crashDecay: f32 = 1.6;
@@ -1099,6 +1102,60 @@ export class ResynthLeadVoice extends Voice {
     }
 }
 
+/**
+ * Analogue brass in the way of a Roland Jupiter-8 patch: VCO 1 a saw, VCO 2 a narrow
+ * pulse, a little detuned so they beat slowly (the motion, never looping), into a
+ * 4-pole low-pass that follows the key. At the attack the filter starts envOct octaves
+ * down and opens with time constant envTime: the brass swell. The defaults are fitted
+ * to the lead sample (09): the harmonic balance to 1.5 dB rms over its 16 harmonics,
+ * the attack's level and brightness; above that the oscillators go on (hi-fi).
+ */
+export class JupiterParams {
+    sawLevel: f32 = 0.53;
+    pulseLevel: f32 = 0.47;
+    pulseWidth: f32 = 0.05;
+    detuneCents: f32 = 6;       // VCO 2 above VCO 1
+    cutoff: f32 = 40;           // x the note's frequency, at the sustain
+    keytrack: f32 = 1.0;        // 1: the cutoff follows the note
+    keyRef: f32 = 400;
+    q: f32 = 0.7;
+    envOct: f32 = 3.0;          // the filter at the attack, octaves below the sustain
+    envTime: f32 = 0.25;        // its opening, time constant (s)
+    attack: f32 = 0.0075;       // the amp, time constant (s)
+}
+
+export class JupiterVoice extends Voice {
+    saw: Saw = new Saw();
+    pulse: Pulse = new Pulse();
+    f1: SVF = new SVF(); f2: SVF = new SVF();
+    noise: Noise;
+    amp: f32 = 0; aCoef: f32 = 0;
+    env: f32 = 0; eCoef: f32 = 0;      // env: 1 -> 0, the filter's distance below the sustain
+    constructor(setup: SynthSetup, patch: i32, seed: u32) { super(setup, patch); this.noise = new Noise(seed); }
+    start(hz: f32, vol: f32): void {
+        const p = this.setup.jupiter;
+        this.saw.phase = (this.noise.next() + 1.0) * 0.5;
+        this.pulse.phase = (this.noise.next() + 1.0) * 0.5;
+        this.amp = 0; this.aCoef = smoothCoef(Mathf.max(0.0005, p.attack));
+        this.env = 1.0; this.eCoef = smoothCoef(Mathf.max(0.001, p.envTime));
+        this.f1.reset(); this.f2.reset();
+    }
+    frame(hz: f32): void {
+        const p = this.setup.jupiter;
+        this.amp += (1.0 - this.amp) * this.aCoef;
+        this.env -= this.env * this.eCoef;
+        if ((this.t & 15) == 0) {
+            let fc = p.cutoff * p.keyRef * Mathf.pow(hz / p.keyRef, p.keytrack) * Mathf.pow(2.0, 0.0 - p.envOct * this.env);
+            fc = Mathf.min(fc, 0.45 * SR);
+            this.f1.set(fc, 0.54); this.f2.set(fc, p.q);
+        }
+        const y = this.saw.next(hz) * p.sawLevel
+                + this.pulse.next(hz * semisToRatio(p.detuneCents * 0.01), p.pulseWidth) * p.pulseLevel;
+        const o = this.f2.lp(this.f1.lp(y)) * this.amp * 0.3;
+        this.left = o; this.right = o;
+    }
+}
+
 /** A subtractive synth voice; the recipe is SynthSetup.sub[patch] (SubPatch). */
 const MAX_SUB_SAWS = 5;
 export class SubVoice extends Voice {
@@ -1674,6 +1731,7 @@ export function makeVoice(setup: SynthSetup, p: i32, seed: u32): Voice {
     if (p == PATCH_SAX) return new SaxVoice(setup, p);
     if (p == PATCH_BRASS) return new BrassVoice(setup, p, seed);
     if (p == PATCH_LEAD) return new ResynthLeadVoice(setup, p);
+    if (p == PATCH_JUPITER) return new JupiterVoice(setup, p, seed);
     if (p == PATCH_SLAPBASS) return new SlapBassVoice(setup, p);
     if (p == PATCH_CRASH) return new DrumVoice(setup, p, seed);
     if (p >= PATCH_BI_KICK && p <= PATCH_BI_SNARE) return new ResynthDrumVoice(setup, p, seed);

@@ -23,7 +23,7 @@ import { SAMPLE_INFO } from '../faust/protracker/samples/beyondimagination-info'
 import {
     SynthSetup, SynthChannel, SubPatch, mixer, newLiveChannel,
     BUS_PIANO, BUS_STRINGS, BUS_LEAD, BUS_KICK, BUS_SNARE, BUS_PERC, BUS_BASS, BUS_PAD,
-    PATCH_CHORD, PATCH_PAD, PATCH_BRASS, PATCH_LEAD, PATCH_WAVE, PATCH_SAX, PATCH_SLAPBASS,
+    PATCH_CHORD, PATCH_PAD, PATCH_BRASS, PATCH_LEAD, PATCH_JUPITER, PATCH_WAVE, PATCH_SAX, PATCH_SLAPBASS,
     PATCH_BI_KICK, PATCH_BI_BOOM, PATCH_BI_PERC, PATCH_BI_SNARE,
 } from '../faust/synth/voices';
 
@@ -34,6 +34,12 @@ const setup = new SynthSetup();
 const mastering = new Mastering();
 
 const POSITION: StaticArray<f32> = [-0.6, 0.6, 0.6, -0.6, 0, 0, 0, 0];
+
+// The lead (sample 09), in the song and on the live keyboard. Switch to compare:
+//   PATCH_LEAD     the sample re-engineered: measured harmonics over time (closest)
+//   PATCH_JUPITER  analogue brass, Jupiter-8 style, fitted to the sample (setup.jupiter)
+//   PATCH_BRASS    a fat synth brass
+const LEAD: i32 = PATCH_JUPITER;
 
 export function initializeMidiSynth(): void {
     // sample (as numbered in song.js) -> instrument
@@ -46,7 +52,7 @@ export function initializeMidiSynth(): void {
     setup.patchForSample[0x06] = PATCH_BI_KICK;    // the kick (the percussion after it: 0B)
     setup.patchForSample[0x07] = PATCH_BI_BOOM;    // a long low boom (the percussion after it: 0B)
     setup.patchForSample[0x08] = PATCH_BI_SNARE;   // noise snare
-    setup.patchForSample[0x09] = PATCH_LEAD;     // the lead: the sample re-engineered (PATCH_BRASS: a fat synth brass)
+    setup.patchForSample[0x09] = LEAD;           // the lead, in the song and on the keyboard: see LEAD above
     setup.patchForSample[0x0A] = PATCH_WAVE;     // the 32-byte single-cycle wave
     setup.patchForSample[0x0B] = PATCH_BI_PERC;    // the percussion figure, sequenced (column 5)
 
@@ -115,6 +121,14 @@ export function initializeMidiSynth(): void {
     chip.harmonics = 64;
     chip.unison = 3; chip.detuneCents = 7; chip.spread = 0.6;
 
+    // ---- the Jupiter-8 style brass (PATCH_JUPITER), fitted to the lead sample
+    const jup = setup.jupiter;
+    jup.sawLevel = 0.53; jup.pulseLevel = 0.5; jup.pulseWidth = 0.460;   // VCO 1 saw, VCO 2 narrow pulse
+    jup.detuneCents = 6;                       // VCO 2 above: a slow beat
+    jup.cutoff = 22; jup.keytrack = 1.0; jup.q = 0.99;   // x the note, at the sustain (12: as dark as the sample, 16: a little brighter)
+    jup.envOct = 3.0; jup.envTime = 0.010;      // the filter opens from 3 octaves down: the swell
+    jup.attack = 0.005;
+
     // ---- drums: rebuilt from the samples' measurements, at the note the module plays them at
     setup.drumsDenoise = 1.0;           // 0 = with the samples' 8-bit noise, 1 = without
     setup.drumsAir = 1.0;               // 0 = the samples' bandwidth (4-8 kHz), 1 = air up to 16-18 kHz
@@ -136,6 +150,7 @@ export function initializeMidiSynth(): void {
     setup.refHz[PATCH_SAX] = 261.63;
     setup.refHz[PATCH_BRASS] = 261.63;
     setup.refHz[PATCH_LEAD] = 261.63;
+    setup.refHz[PATCH_JUPITER] = 261.63;
     setup.refHz[PATCH_SLAPBASS] = 65.41;
     setup.refHz[PATCH_WAVE] = 261.63;
 
@@ -146,6 +161,7 @@ export function initializeMidiSynth(): void {
     setup.gain[PATCH_SAX] = 4.85;      // calibrated against the sample (tools/compare-models.py)
     setup.gain[PATCH_BRASS] = 3.6;
     setup.gain[PATCH_LEAD] = 1.0;
+    setup.gain[PATCH_JUPITER] = 5.75;
     setup.gain[PATCH_SLAPBASS] = 1.3; // calibrated against the sample (tools/compare-models.py)
     setup.gain[PATCH_WAVE] = 2.27;
     setup.gain[PATCH_BI_KICK] = 1.38;   // calibrated against the samples (renders/beyond-imagination-drums.wav)
@@ -159,6 +175,7 @@ export function initializeMidiSynth(): void {
     setup.release[PATCH_SAX] = 0.1;
     setup.release[PATCH_BRASS] = 0.12;
     setup.release[PATCH_LEAD] = 0.08;
+    setup.release[PATCH_JUPITER] = 0.08;
     setup.release[PATCH_SLAPBASS] = 0.06;
     setup.release[PATCH_WAVE] = 0.05;
     setup.release[PATCH_BI_KICK] = 0.03;
@@ -180,7 +197,7 @@ export function initializeMidiSynth(): void {
     // per instrument, in the order of addInstrument() in song.js (convert.json
     // "instruments", after the tracker columns). They play into the same buses as in the song.
     const LIVE: StaticArray<i32> = [PATCH_CHORD, PATCH_CHORD, PATCH_PAD, PATCH_SAX, PATCH_SLAPBASS, PATCH_BI_KICK,
-        PATCH_BI_BOOM, PATCH_BI_SNARE, PATCH_LEAD, PATCH_WAVE, PATCH_BI_PERC];
+        PATCH_BI_BOOM, PATCH_BI_SNARE, LEAD, PATCH_WAVE, PATCH_BI_PERC];
     const LIVE_POLYPHONY: StaticArray<i32> = [4, 4, 6, 2, 2, 2, 2, 2, 6, 6, 4];
     for (let i = 0; i < LIVE.length; i++) {
         const live = newLiveChannel(setup, LIVE[i], LIVE_POLYPHONY[i], i == 0);   // the first chord pad is minor
@@ -195,6 +212,7 @@ export function initializeMidiSynth(): void {
     setup.busForPatch[PATCH_SAX] = BUS_PAD;
     setup.busForPatch[PATCH_BRASS] = BUS_LEAD;
     setup.busForPatch[PATCH_LEAD] = BUS_LEAD;
+    setup.busForPatch[PATCH_JUPITER] = BUS_LEAD;
     setup.busForPatch[PATCH_SLAPBASS] = BUS_BASS;
     setup.busForPatch[PATCH_WAVE] = BUS_PIANO;      // (the bus's name is Sonic Dreams'; here: the wave voice)
     setup.busForPatch[PATCH_BI_KICK] = BUS_KICK;
