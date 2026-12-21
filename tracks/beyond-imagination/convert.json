@@ -11,7 +11,7 @@
     "06": "kick",
     "07": "boom kick",
     "08": "noise snare",
-    "09": "brass lead",
+    "09": "synth lead (chorused saw)",
     "0A": "chip wave",
     "0B": "percussion (sequenced from 06 and 07)"
   },
@@ -86,7 +86,7 @@
       "kick",
       "boom kick",
       "noise snare",
-      "brass lead",
+      "synth lead",
       "chip wave",
       "percussion"
     ]

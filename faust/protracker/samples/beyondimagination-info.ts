@@ -12,7 +12,7 @@ export const SAMPLE_INFO: StaticArray<i32> = [
     31216, 2974, 0, 64, 0, 2, // 06 kick
     34190, 3958, 0, 64, 0, 2, // 07 boom kick
     38148, 9724, 0, 64, 0, 2, // 08 noise snare
-    47872, 4954, 0, 64, 2206, 2748, // 09 brass lead
+    47872, 4954, 0, 64, 2206, 2748, // 09 synth lead (chorused saw)
     52826, 32, 0, 32, 0, 32, // 0A chip wave
     52858, 0, 0, 0, 0, 2, // 0B percussion (sequenced from 06 and 07)
     52858, 0, 0, 0, 0, 2, // 0C aerokid/ensignia

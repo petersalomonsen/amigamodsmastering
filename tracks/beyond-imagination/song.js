@@ -29,7 +29,7 @@ addInstrument('slap bass');
 addInstrument('kick');
 addInstrument('boom kick');
 addInstrument('noise snare');
-addInstrument('brass lead');
+addInstrument('synth lead');
 addInstrument('chip wave');
 addInstrument('percussion');
 
@@ -42,7 +42,7 @@ const samples = {
     0x06: "kick",
     0x07: "boom kick",
     0x08: "noise snare",
-    0x09: "brass lead",
+    0x09: "synth lead (chorused saw)",
     0x0A: "chip wave",
     0x0B: "percussion (sequenced from 06 and 07)",
 };

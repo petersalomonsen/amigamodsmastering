@@ -248,16 +248,19 @@ compares the notes by volume, pitch, effect and length.
 in the app's instrument list (`addInstrument` in `song.js`, written by `mod2song.mjs`
 from `convert.json`), to play on a MIDI keyboard: MIDI channels 0-4 are the tracker
 columns, and 5-15 the chord pads (minor, major), soft pad, sax, slap bass, kick, boom
-kick, snare, brass lead, chip wave and percussion. They play through the same mix as
+kick, snare, synth lead, chip wave and percussion. They play through the same mix as
 in the song; the drums play at the module's pitch on middle C.
 
-**The lead: synth brass.** The lead sample (09) is two saws about 20 cents apart,
-steady, and the module makes brass of it with volume swells and fades. `BrassVoice` in
-`faust/synth/voices.ts` plays it as an 80s polysynth brass: detuned saws through a
-4-pole low-pass that blooms open with each note and with the volume (louder is
-brighter, so the module's swells and fades shape the tone too), a small scoop up into
-the pitch, and breath noise for air, loudest at the start of the note. At full volume
-the note starts as bright as the sample.
+**The lead: re-engineered.** The lead sample (09) is one 32-byte waveform (16
+harmonics) moving under a chorus-like modulation, its loop exactly one cycle of it.
+`tools/lead-resynth.py beyond-imagination 09` measures the level and phase of each
+harmonic once per period through the attack and the loop (rebuilt from them, the sample
+comes back to within -27 dB) and writes `faust/synth/leaddata-beyond-imagination.ts`:
+measurements, not the sample. `ResynthLeadVoice` plays them additively at the output
+rate, with the time running as fast as the note, as when Paula transposes the sample;
+so it is the original's sound, without its 8-bit noise, its period-rate steps or Paula's
+images. `BrassVoice` (a fat synth brass: five detuned saws, a sub, a filter snap and
+air) is there too: `PATCH_BRASS` for sample 09 in `synth.ts` plays it instead.
 
 **Drums.** The kick and boom samples (06, 07) each had a percussion figure recorded in
 after the drum. The drums are rebuilt from measurements of the samples
