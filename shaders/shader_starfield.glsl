@@ -7,18 +7,32 @@ precision highp float;
 // out, pans left/right and up/down, and rolls. Each star's depth cycles
 // every LOOP seconds, so a video of it loops seamlessly (a Spotify canvas is up
 // to 8 s).
+//
+// Layered, so it is cheap: the stars lie in LAYERS sheets spread through the
+// depth, each a grid of cells with at most one star per cell, jittered in its
+// cell and a little in depth. A pixel works out which point of each sheet it
+// sees, and looks only at the 2x2 cells around it, and of those only at stars
+// that can reach it: a few star tests per pixel instead of every star.
 
 uniform vec2 resolution;
 uniform float time;
 uniform float smoothedNoteStates[128];
 
-const int STARS = 600;
-const float FIELD = 1.5;    // half-width of the star field: room for the camera to pan
+const int LAYERS = 24;      // depth sheets
+const float CELL = 0.55;    // grid cell (world units): one star per cell at most
+const float KEEP = 0.68;    // the share of cells that hold a star (as many lit as the old 600 stars)
+const float REACH = 0.22;   // world units: farther than this from the pixel's point on the sheet, a
+                            // star cannot reach the pixel (its trail, its glow, its depth jitter)
 const float LOOP = 8.0;     // seconds for a star to fly from the back to the viewer
 const float NEAR = 0.035;   // closest depth before the star wraps to the back
 const float TRAIL_SECONDS = 0.05;  // trail length: where the star was this long ago
 
-float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
+// three random numbers 0..1 for a cell (no sin: cheap, and the same on every GPU)
+vec3 hash3(vec2 p) {
+    vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.xxy + q.yzz) * q.zyx);
+}
 
 float segDist(vec2 p, vec2 a, vec2 b) {
     vec2 ab = b - a;
@@ -52,25 +66,40 @@ void main() {
     mat2 rNow = rot(roll(time)), rPrev = rot(roll(tPrev));
 
     vec3 col = vec3(0.0);
-    for (int i = 0; i < STARS; i++) {
-        float s = float(i) + 1.0;
-        vec2 xy = (vec2(hash(s), hash(s + 0.37)) * 2.0 - 1.0) * FIELD;
-        float h = hash(s + 0.71);
-        float fz = fract(h - trNow), fzPrev = fract(h - trPrev);
-        float z = mix(NEAR, 1.0, fz);
-        float zPrev = mix(NEAR, 1.0, fzPrev);
-        vec2 p = rNow * (xy - camNow) * 0.42 / z;        // projection
-        vec2 q = rPrev * (xy - camPrev) * 0.42 / zPrev;  // where it was a moment ago
-        if (abs(fz - fzPrev) > 0.5) q = p;               // wrapped to the other end: no trail
-        float near = 1.0 - z;                            // 0 far .. 1 close
-        float size = (0.6 + 2.6 * near * near) * scalePx * px;
-        float d = segDist(uv, q, p);
-        float b = exp(-d * d / (size * size));
-        b *= smoothstep(1.0, 0.7, z) * smoothstep(NEAR, NEAR + 0.03, z);   // fade in from the dark, out at the front
-        b *= 0.25 + 1.1 * near * near;
-        float t = hash(s + 0.93);
-        vec3 tint = t < 0.18 ? vec3(0.6, 0.78, 1.0) : (t > 0.92 ? vec3(1.0, 0.82, 0.55) : vec3(1.0));
-        col += tint * b;
+    for (int L = 0; L < LAYERS; L++) {
+        float fl = float(L);
+        float hl = (fl + 0.5) / float(LAYERS);           // the sheet's place in the depth cycle
+        float zL = mix(NEAR, 1.0, fract(hl - trNow));
+        // the point of the sheet this pixel sees (uv * m is the inverse rotation)
+        vec2 w = (uv * zL / 0.42) * rNow + camNow;
+        vec2 base = floor(w / CELL - 0.5);               // the 2x2 cells nearest it
+        vec2 seed = fl * vec2(37.1, 91.7);
+        for (int cx = 0; cx < 2; cx++) {
+            for (int cy = 0; cy < 2; cy++) {
+                vec2 c = base + vec2(float(cx), float(cy));
+                vec3 r1 = hash3(c + seed);
+                if (r1.z > KEEP) continue;
+                vec3 r2 = hash3(c + seed + 71.3);
+                vec2 xy = (c + 0.05 + 0.9 * r1.xy) * CELL;
+                if (dot(xy - w, xy - w) > REACH * REACH) continue;   // most stars: nowhere near this pixel
+                float h = hl + (r2.x - 0.5) * 0.9 / float(LAYERS);   // a little off the sheet: no star in step with its neighbours
+                float fz = fract(h - trNow), fzPrev = fract(h - trPrev);
+                float z = mix(NEAR, 1.0, fz);
+                float zPrev = mix(NEAR, 1.0, fzPrev);
+                vec2 p = rNow * (xy - camNow) * 0.42 / z;        // projection
+                vec2 q = rPrev * (xy - camPrev) * 0.42 / zPrev;  // where it was a moment ago
+                if (abs(fz - fzPrev) > 0.5) q = p;               // wrapped to the other end: no trail
+                float near = 1.0 - z;                            // 0 far .. 1 close
+                float size = (0.6 + 2.6 * near * near) * scalePx * px;
+                float d = segDist(uv, q, p);
+                float b = exp(-d * d / (size * size));
+                b *= smoothstep(1.0, 0.7, z) * smoothstep(NEAR, NEAR + 0.03, z);   // fade in from the dark, out at the front
+                b *= 0.25 + 1.1 * near * near;
+                float t = r2.y;
+                vec3 tint = t < 0.18 ? vec3(0.6, 0.78, 1.0) : (t > 0.92 ? vec3(1.0, 0.82, 0.55) : vec3(1.0));
+                col += tint * b;
+            }
+        }
     }
     col *= 0.95 + 0.3 * e;
 
