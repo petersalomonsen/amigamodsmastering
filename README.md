@@ -244,6 +244,21 @@ checked in the song: `tools/isolate-part.mjs` takes one instrument's part out of
 module (with its effects), and `tools/compare-parts.py` renders it both ways and
 compares the notes by volume, pitch, effect and length.
 
+**Playing it live.** Beyond Imagination is the app's default song. Its instruments are
+in the app's instrument list (`addInstrument` in `song.js`, written by `mod2song.mjs`
+from `convert.json`), to play on a MIDI keyboard: MIDI channels 0-4 are the tracker
+columns, and 5-15 the chord pads (minor, major), soft pad, sax, slap bass, kick, boom
+kick, snare, brass lead, chip wave and percussion. They play through the same mix as
+in the song; the drums play at the module's pitch on middle C.
+
+**The lead: synth brass.** The lead sample (09) is two saws about 20 cents apart,
+steady, and the module makes brass of it with volume swells and fades. `BrassVoice` in
+`faust/synth/voices.ts` plays it as an 80s polysynth brass: detuned saws through a
+4-pole low-pass that blooms open with each note and with the volume (louder is
+brighter, so the module's swells and fades shape the tone too), a small scoop up into
+the pitch, and breath noise for air, loudest at the start of the note. At full volume
+the note starts as bright as the sample.
+
 **Drums.** The kick and boom samples (06, 07) each had a percussion figure recorded in
 after the drum. The drums are rebuilt from measurements of the samples
 (`tools/drum-resynth.py --kit beyond-imagination`, from the drum test in

@@ -12,6 +12,27 @@
 
 setBPM(60); // one beat = one second: tempo comes from the Fxx commands in the patterns
 
+// The instrument list (the app's dropdown, for playing along on a MIDI keyboard):
+// MIDI channels 0-4 are the tracker columns (the song plays them), then
+// one channel per instrument (synth.ts, LiveChannel). Drums play at the
+// module's pitch on middle C (C4).
+addInstrument('tracker 1');
+addInstrument('tracker 2');
+addInstrument('tracker 3');
+addInstrument('tracker 4');
+addInstrument('tracker 5');
+addInstrument('chord pad minor');
+addInstrument('chord pad major');
+addInstrument('soft pad');
+addInstrument('alto sax');
+addInstrument('slap bass');
+addInstrument('kick');
+addInstrument('boom kick');
+addInstrument('noise snare');
+addInstrument('brass lead');
+addInstrument('chip wave');
+addInstrument('percussion');
+
 const samples = {
     0x01: "chord pad, C minor",
     0x02: "chord pad, C major",
@@ -21,7 +42,7 @@ const samples = {
     0x06: "kick",
     0x07: "boom kick",
     0x08: "noise snare",
-    0x09: "saw lead",
+    0x09: "brass lead",
     0x0A: "chip wave",
     0x0B: "percussion (sequenced from 06 and 07)",
 };

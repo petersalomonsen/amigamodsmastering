@@ -21,9 +21,9 @@ import { midichannels, Mastering } from '../mixes/globalimports';
 import { ProTrackerEngine, NUM_CHANNELS } from '../faust/protracker/engine';
 import { SAMPLE_INFO } from '../faust/protracker/samples/beyondimagination-info';
 import {
-    SynthSetup, SynthChannel, SubPatch, mixer,
+    SynthSetup, SynthChannel, SubPatch, mixer, newLiveChannel,
     BUS_PIANO, BUS_STRINGS, BUS_LEAD, BUS_KICK, BUS_SNARE, BUS_PERC, BUS_BASS, BUS_PAD,
-    PATCH_CHORD, PATCH_PAD, PATCH_SAW, PATCH_WAVE, PATCH_SAX, PATCH_SLAPBASS,
+    PATCH_CHORD, PATCH_PAD, PATCH_BRASS, PATCH_WAVE, PATCH_SAX, PATCH_SLAPBASS,
     PATCH_BI_KICK, PATCH_BI_BOOM, PATCH_BI_PERC, PATCH_BI_SNARE,
 } from '../faust/synth/voices';
 
@@ -46,7 +46,7 @@ export function initializeMidiSynth(): void {
     setup.patchForSample[0x06] = PATCH_BI_KICK;    // the kick (the percussion after it: 0B)
     setup.patchForSample[0x07] = PATCH_BI_BOOM;    // a long low boom (the percussion after it: 0B)
     setup.patchForSample[0x08] = PATCH_BI_SNARE;   // noise snare
-    setup.patchForSample[0x09] = PATCH_SAW;      // bright saw: the arpeggios and melodies
+    setup.patchForSample[0x09] = PATCH_BRASS;    // the lead: a steady synth brass (two saws in the sample)
     setup.patchForSample[0x0A] = PATCH_WAVE;     // the 32-byte single-cycle wave
     setup.patchForSample[0x0B] = PATCH_BI_PERC;    // the percussion figure, sequenced (column 5)
 
@@ -70,11 +70,18 @@ export function initializeMidiSynth(): void {
     p.cutoff = 8.0; p.resonance = 0.7;
     p.attack = 0.25; p.sustain = 1.0;
 
-    p = setup.sub[PATCH_SAW];                      // 09: bright, harmonics falling slowly
-    p.saws = 2; p.detuneCents = 5.0; p.spread = 0.4;
-    p.cutoff = 14.0; p.resonance = 0.8;
-    p.envCutoff = 8.0; p.envDecay = 0.4;
-    p.attack = 0.003; p.decay = 3.0; p.sustain = 0.7;
+    // 09: the sample is two saws ~20 cents apart (they beat at 6 Hz at C-3), steady, no
+    // decay; the module makes it brass with its volume swells (C10 + A40) and fades (A01,
+    // A02). Here it is an 80s synth brass: the volume also sets the brightness, the
+    // filter blooms open with each note, and the breath gives it air.
+    const brass = setup.brass;
+    brass.saws = 3; brass.detuneCents = 9; brass.spread = 0.5;
+    brass.attack = 0.012;
+    brass.cutoff = 14.0; brass.keytrack = 0.6; brass.keyRef = 261.63; brass.resonance = 0.8;
+    brass.envOct = 1.0; brass.envAttack = 0.05; brass.envDecay = 0.6;
+    brass.levelOct = 1.0;
+    brass.scoopCents = 25; brass.scoopTime = 0.04;
+    brass.air = 0.06; brass.airAttack = 2.0; brass.airHz = 4500; brass.airQ = 0.6;
 
     // ---- the physical models: faust/sax.dsp and faust/slapbass.dsp
     // Fitted to the samples as the module plays them (tools/fit-models.py, then
@@ -129,7 +136,7 @@ export function initializeMidiSynth(): void {
     setup.refHz[PATCH_CHORD] = 261.63;  // chord root C4
     setup.refHz[PATCH_PAD] = 261.63;
     setup.refHz[PATCH_SAX] = 261.63;
-    setup.refHz[PATCH_SAW] = 261.63;
+    setup.refHz[PATCH_BRASS] = 261.63;
     setup.refHz[PATCH_SLAPBASS] = 65.41;
     setup.refHz[PATCH_WAVE] = 261.63;
 
@@ -138,7 +145,7 @@ export function initializeMidiSynth(): void {
     setup.gain[PATCH_CHORD] = 1.78;
     setup.gain[PATCH_PAD] = 3.6;
     setup.gain[PATCH_SAX] = 4.85;      // calibrated against the sample (tools/compare-models.py)
-    setup.gain[PATCH_SAW] = 4.2;
+    setup.gain[PATCH_BRASS] = 4.2;
     setup.gain[PATCH_SLAPBASS] = 1.3; // calibrated against the sample (tools/compare-models.py)
     setup.gain[PATCH_WAVE] = 2.0;
     setup.gain[PATCH_BI_KICK] = 1.38;   // calibrated against the samples (renders/beyond-imagination-drums.wav)
@@ -150,7 +157,7 @@ export function initializeMidiSynth(): void {
     setup.release[PATCH_CHORD] = 0.15;
     setup.release[PATCH_PAD] = 0.3;
     setup.release[PATCH_SAX] = 0.1;
-    setup.release[PATCH_SAW] = 0.12;
+    setup.release[PATCH_BRASS] = 0.12;
     setup.release[PATCH_SLAPBASS] = 0.06;
     setup.release[PATCH_WAVE] = 0.05;
     setup.release[PATCH_BI_KICK] = 0.03;
@@ -158,8 +165,9 @@ export function initializeMidiSynth(): void {
     setup.release[PATCH_BI_PERC] = 0.2;
     setup.release[PATCH_BI_SNARE] = 0.4;
 
-    // the module's four channels, and the remaster's (song.js columns 5 ..)
-    for (let c = 0; c < NUM_CHANNELS; c++) {
+    // the module's four channels, and the remaster's percussion column (song.js column 5)
+    const TRACKER_CHANNELS = 5;
+    for (let c = 0; c < TRACKER_CHANNELS; c++) {
         const ch = new SynthChannel(engine, c, setup);
         midichannels[c] = ch;
         ch.position = POSITION[c];
@@ -167,11 +175,24 @@ export function initializeMidiSynth(): void {
         ch.reverb = 0.0;
     }
 
+    // ---- the instruments to play live from a MIDI keyboard: MIDI channels 5..15, one
+    // per instrument, in the order of addInstrument() in song.js (convert.json
+    // "instruments", after the tracker columns). They play into the same buses as in the song.
+    const LIVE: StaticArray<i32> = [PATCH_CHORD, PATCH_CHORD, PATCH_PAD, PATCH_SAX, PATCH_SLAPBASS, PATCH_BI_KICK,
+        PATCH_BI_BOOM, PATCH_BI_SNARE, PATCH_BRASS, PATCH_WAVE, PATCH_BI_PERC];
+    const LIVE_POLYPHONY: StaticArray<i32> = [4, 4, 6, 2, 2, 2, 2, 2, 6, 6, 4];
+    for (let i = 0; i < LIVE.length; i++) {
+        const live = newLiveChannel(setup, LIVE[i], LIVE_POLYPHONY[i], i == 0);   // the first chord pad is minor
+        live.volume = 1.0;
+        live.reverb = 0.0;
+        midichannels[TRACKER_CHANNELS + i] = live;
+    }
+
     // ---- the mix: instrument -> bus
     setup.busForPatch[PATCH_CHORD] = BUS_STRINGS;
     setup.busForPatch[PATCH_PAD] = BUS_PAD;
     setup.busForPatch[PATCH_SAX] = BUS_PAD;
-    setup.busForPatch[PATCH_SAW] = BUS_LEAD;
+    setup.busForPatch[PATCH_BRASS] = BUS_LEAD;
     setup.busForPatch[PATCH_SLAPBASS] = BUS_BASS;
     setup.busForPatch[PATCH_WAVE] = BUS_PIANO;      // (the bus's name is Sonic Dreams'; here: the wave voice)
     setup.busForPatch[PATCH_BI_KICK] = BUS_KICK;

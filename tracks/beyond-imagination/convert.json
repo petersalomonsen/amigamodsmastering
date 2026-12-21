@@ -11,7 +11,7 @@
     "06": "kick",
     "07": "boom kick",
     "08": "noise snare",
-    "09": "saw lead",
+    "09": "brass lead",
     "0A": "chip wave",
     "0B": "percussion (sequenced from 06 and 07)"
   },
@@ -73,5 +73,22 @@
       "to": 0.586,
       "top": 8000
     }
-  ]
+  ],
+  "instruments": {
+    "comment": "The app's instrument list (addInstrument in song.js), for playing on a MIDI keyboard: first one per tracker column (MIDI channels 0..), then one per live instrument, in the order of synth.ts's LIVE list. Drums play at the module's pitch on middle C (C4).",
+    "tracker": 5,
+    "live": [
+      "chord pad minor",
+      "chord pad major",
+      "soft pad",
+      "alto sax",
+      "slap bass",
+      "kick",
+      "boom kick",
+      "noise snare",
+      "brass lead",
+      "chip wave",
+      "percussion"
+    ]
+  }
 }

@@ -69,7 +69,8 @@ export const PATCH_BI_SNARE: i32 = 21;
 // physical models (faust/sax.dsp, faust/slapbass.dsp)
 export const PATCH_SAX: i32 = 22;
 export const PATCH_SLAPBASS: i32 = 23;
-export const NUM_PATCHES: i32 = 24;
+export const PATCH_BRASS: i32 = 24;     // an 80s poly-synth brass (BrassVoice, SynthSetup.brass)
+export const NUM_PATCHES: i32 = 25;
 /** The patches Sonic Dreams uses (its live instruments are 1 .. this - 1). */
 export const SONIC_DREAMS_PATCHES: i32 = 11;
 
@@ -182,6 +183,7 @@ export class SynthSetup {
     sub: StaticArray<SubPatch> = new StaticArray<SubPatch>(NUM_PATCHES);
     sax: SaxParams = new SaxParams();
     slap: SlapParams = new SlapParams();
+    brass: BrassParams = new BrassParams();
 
     /** WaveVoice: the waveform's harmonics 1..16, level and phase (radians) */
     waveLevels: StaticArray<f32> = new StaticArray<f32>(16);
@@ -918,6 +920,106 @@ export class ChordVoice extends Voice {
     }
 }
 
+/**
+ * Synth brass, as on the 80s polysynths: detuned saws through a 4-pole low-pass
+ * that opens with the note (the "blat") and with the playing level (louder is
+ * brighter, as in a real brass instrument), a small upward scoop in pitch at the
+ * start, and breath: band-passed noise that follows the note, loudest at the start.
+ */
+export class BrassParams {
+    saws: i32 = 3;              // 1..5, spread evenly over +-detuneCents
+    detuneCents: f32 = 9;
+    spread: f32 = 0.5;          // stereo spread of the saws
+    attack: f32 = 0.012;        // s (time constant) of the level
+    cutoff: f32 = 3.0;          // x the note's pitch, sustained
+    keytrack: f32 = 0.6;        // how far the cutoff follows the note (1: fixed in harmonics)
+    keyRef: f32 = 261.63;       // Hz where cutoff applies as written
+    resonance: f32 = 0.8;
+    envOct: f32 = 1.5;          // the filter envelope's peak, octaves over the cutoff
+    envAttack: f32 = 0.05;      // s to the peak
+    envDecay: f32 = 0.6;        // s (to -60 dB) from the peak down to the cutoff
+    levelOct: f32 = 1.2;        // octaves the cutoff drops from volume 64 to volume 16
+    scoopCents: f32 = 25;       // the pitch starts this far below
+    scoopTime: f32 = 0.04;      // s (time constant)
+    air: f32 = 0.06;            // breath noise, re the saws
+    airAttack: f32 = 2.0;       // extra breath at the start, x air, fading with the filter envelope
+    airHz: f32 = 4500;          // the breath's band centre
+    airQ: f32 = 0.6;
+}
+
+export class BrassVoice extends Voice {
+    saws: StaticArray<Saw> = new StaticArray<Saw>(5);
+    f1L: SVF = new SVF(); f2L: SVF = new SVF();
+    f1R: SVF = new SVF(); f2R: SVF = new SVF();
+    airBand: SVF = new SVF();
+    noise: Noise;
+    amp: f32 = 0;
+    aCoef: f32 = 0;
+    fenv: f32 = 0;          // 0 -> 1 (attack) -> 0 (decay)
+    rising: bool = true;
+    feUp: f32 = 0; feDown: f32 = 0;
+    scoop: f32 = 0;         // semitones below, decaying
+    scoopCoef: f32 = 0;
+
+    constructor(setup: SynthSetup, patch: i32) {
+        super(setup, patch);
+        this.noise = new Noise(0x5A17 + <u32>patch);
+        for (let i = 0; i < 5; i++) this.saws[i] = new Saw();
+    }
+
+    start(hz: f32, vol: f32): void {
+        const p = this.setup.brass;
+        for (let i = 0; i < 5; i++) this.saws[i].phase = (this.noise.next() + 1.0) * 0.5;
+        this.amp = 0;
+        this.aCoef = smoothCoef(Mathf.max(0.0005, p.attack));
+        this.fenv = 0;
+        this.rising = true;
+        this.feUp = 1.0 / Mathf.max(1.0, p.envAttack * SR);
+        this.feDown = decayCoef(p.envDecay);
+        this.scoop = p.scoopCents * 0.01;
+        this.scoopCoef = 1.0 - smoothCoef(Mathf.max(0.001, p.scoopTime));
+        this.f1L.reset(); this.f2L.reset(); this.f1R.reset(); this.f2R.reset(); this.airBand.reset();
+        this.airBand.set(p.airHz, p.airQ);
+    }
+
+    frame(hz: f32): void {
+        const p = this.setup.brass;
+        this.amp += (1.0 - this.amp) * this.aCoef;
+        if (this.rising) {
+            this.fenv += this.feUp;
+            if (this.fenv >= 1.0) { this.fenv = 1.0; this.rising = false; }
+        } else this.fenv *= this.feDown;
+        this.scoop *= this.scoopCoef;
+        const f = hz * semisToRatio(0.0 - this.scoop);
+        if ((this.t & 15) == 0) {
+            // the cutoff: in harmonics at keyRef, following the note by keytrack, opened by the
+            // envelope, and darker as the volume falls (64 -> 16 is two doublings down)
+            const level = Mathf.log2(Mathf.max(this.vol, 1.0 / 64.0)) * 0.5;      // 0 at 64, -1 at 16
+            const oct = p.envOct * this.fenv + p.levelOct * level;
+            const fc = p.cutoff * p.keyRef * Mathf.pow(hz / p.keyRef, p.keytrack) * Mathf.pow(2.0, oct);
+            // two 2-pole sections: a 4-pole low-pass, the resonance in the second
+            this.f1L.set(fc, 0.54); this.f2L.set(fc, p.resonance * 1.31);
+            this.f1R.set(fc, 0.54); this.f2R.set(fc, p.resonance * 1.31);
+        }
+        const n: i32 = max<i32>(1, min<i32>(5, p.saws));
+        const det = semisToRatio(p.detuneCents * 0.01) - 1.0;
+        const g: f32 = Mathf.sqrt(1.0 / <f32>n);
+        let l: f32 = 0, r: f32 = 0;
+        for (let i: i32 = 0; i < n; i++) {
+            const k: i32 = 2 * i - (n - 1);
+            const pos: f32 = n == 1 ? <f32>0.0 : <f32>k / <f32>(n - 1);
+            const y = this.saws[i].next(f * (1.0 + det * pos)) * g;
+            const pan: f32 = (pos * p.spread + 1.0) * 0.7853982;
+            l += y * Mathf.cos(pan) * 1.4142136;
+            r += y * Mathf.sin(pan) * 1.4142136;
+        }
+        const breath = this.airBand.bp(this.noise.next()) * p.air * (1.0 + p.airAttack * this.fenv);
+        const e = this.amp * 0.3;
+        this.left = (this.f2L.lp(this.f1L.lp(l)) + breath) * e;
+        this.right = (this.f2R.lp(this.f1R.lp(r)) + breath) * e;
+    }
+}
+
 /** A subtractive synth voice; the recipe is SynthSetup.sub[patch] (SubPatch). */
 const MAX_SUB_SAWS = 5;
 export class SubVoice extends Voice {
@@ -1434,6 +1536,7 @@ export function makeVoice(setup: SynthSetup, p: i32, seed: u32): Voice {
     if (p == PATCH_PAD || p == PATCH_SQUARE || p == PATCH_SAW || p == PATCH_BASS) return new SubVoice(setup, p, seed);
     if (p == PATCH_WAVE) return new WaveVoice(setup, p, seed);
     if (p == PATCH_SAX) return new SaxVoice(setup, p);
+    if (p == PATCH_BRASS) return new BrassVoice(setup, p);
     if (p == PATCH_SLAPBASS) return new SlapBassVoice(setup, p);
     if (p == PATCH_CRASH) return new DrumVoice(setup, p, seed);
     if (p >= PATCH_BI_KICK && p <= PATCH_BI_SNARE) return new ResynthDrumVoice(setup, p, seed);
@@ -1493,12 +1596,20 @@ class LiveVoice extends MidiVoice {
 // for LiveChannel's voice factory, which runs inside MidiChannel's constructor
 let liveSetup: SynthSetup | null = null;
 let livePatch: i32 = 0;
+let liveThird: i32 = 4;
 
-/** A LiveChannel for `patch` with `polyphony` keys. */
-export function newLiveChannel(setup: SynthSetup, patch: i32, polyphony: i32): LiveChannel {
+/** A LiveChannel for `patch` with `polyphony` keys (minor: a chord patch plays minor triads). */
+export function newLiveChannel(setup: SynthSetup, patch: i32, polyphony: i32, minor: bool = false): LiveChannel {
     liveSetup = setup;
     livePatch = patch;
+    liveThird = minor ? 3 : 4;
     return new LiveChannel(setup, patch, polyphony);
+}
+
+function makeLiveVoice(setup: SynthSetup, patch: i32, seed: u32): Voice {
+    const v = makeVoice(setup, patch, seed);
+    if (v instanceof ChordVoice) (v as ChordVoice).third = liveThird;
+    return v;
 }
 
 /**
@@ -1516,7 +1627,7 @@ export class LiveChannel extends MidiChannel {
     /** Use newLiveChannel: the voices are made before this constructor's body runs. */
     constructor(setup: SynthSetup, patch: i32, polyphony: i32) {
         super(polyphony, (channel: MidiChannel, k: i32) => new LiveVoice(channel,
-            makeVoice(liveSetup as SynthSetup, livePatch, <u32>(0x51ED + k * 977 + livePatch * 31))));
+            makeLiveVoice(liveSetup as SynthSetup, livePatch, <u32>(0x51ED + k * 977 + livePatch * 31))));
         this.setup = setup;
         this.patch = patch;
         this.pianoBody.init(<i32>SR);
