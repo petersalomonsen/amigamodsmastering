@@ -1,0 +1,77 @@
+{
+  "title": "Beyond Imagination",
+  "year": "1990",
+  "comment": "Settings for tools/mod2song.mjs --config. The module itself is the original; its sample names were a scroller (credits and a contact address for sound swapping), so song.js names the samples after what they are. The drum samples 06 and 07 each have a percussion figure recorded into them after the drum: 'hits' lists where (seconds into the sample, at the note C-2), and the converter writes each hit as a note of sample 0B in an extra tracker column, wherever it sounded in the original (not cut off by the channel's next note), at the channel's volume.",
+  "samples": {
+    "01": "chord pad, C minor",
+    "02": "chord pad, C major",
+    "03": "soft pad",
+    "04": "alto sax",
+    "05": "slap bass",
+    "06": "kick",
+    "07": "boom kick",
+    "08": "noise snare",
+    "09": "saw lead",
+    "0A": "chip wave",
+    "0B": "percussion (sequenced from 06 and 07)"
+  },
+  "embeddedHits": [
+    {
+      "sample": "06",
+      "hits": [
+        0.127,
+        0.243
+      ],
+      "play": "0B"
+    },
+    {
+      "sample": "07",
+      "hits": [
+        0.247,
+        0.367
+      ],
+      "play": "0B"
+    }
+  ],
+  "drumsComment": "For tools/drum-resynth.py --kit beyond-imagination: each drum is measured from the drum test (drumtest/song.js, hit = its place there), from/to in seconds at the note the module plays it at. BIKICK and BIPERC are the two parts of sample 06 (the kick, then one hit of the percussion figure: the last, which rings to the sample's end); BIBOOM is sample 07 up to its first percussion hit.",
+  "drums": [
+    {
+      "name": "BIKICK",
+      "hit": 0,
+      "sample": "06",
+      "period": 428,
+      "from": 0.0,
+      "to": 0.122,
+      "top": 4000,
+      "harmonics": 12
+    },
+    {
+      "name": "BIPERC",
+      "hit": 0,
+      "sample": "06",
+      "period": 428,
+      "from": 0.243,
+      "to": 0.359,
+      "top": 4000
+    },
+    {
+      "name": "BIBOOM",
+      "hit": 1,
+      "sample": "07",
+      "period": 428,
+      "from": 0.0,
+      "to": 0.244,
+      "top": 4000,
+      "harmonics": 12
+    },
+    {
+      "name": "BISNARE",
+      "hit": 2,
+      "sample": "08",
+      "period": 214,
+      "from": 0.0,
+      "to": 0.586,
+      "top": 8000
+    }
+  ]
+}

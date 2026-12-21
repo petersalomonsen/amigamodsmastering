@@ -200,6 +200,72 @@ python tools/drum-resynth.py --check                     # writes faust/synth/dr
 Everything renders at 44.1 kHz (the app's headless build has `SAMPLERATE = 44100`).
 Offline, the synth version renders at about 9× real time.
 
+# Beyond Imagination
+
+*Beyond Imagination* is a module I made in December 1990 as Devastator of Miranda, the
+soundtrack of Miranda's demo [*Beyond Imagination*](https://demozoo.org/productions/212847/)
+(code and music by Devastator), released on
+1 February 1991. `modules/beyond imagination.mod` is the original, unchanged. Its sample
+names were a scroller, so `song.js` names the samples after what they are
+(`tracks/beyond-imagination/convert.json`).
+
+| Track in the app | Mix |
+|---|---|
+| Beyond Imagination | `synth.ts`: synth voices |
+| Beyond Imagination (original samples) | `synth-samples.ts`: the 8-bit samples, for A/B |
+
+**Chords.** Samples 01 and 02 are chords (minor, major) recorded into one sample, so
+on the Amiga a chord moved up the keyboard in parallel, all its notes resampled
+together. Here each note of the chord is its own voice at the full output rate, and
+`SynthChannel.voiceChord` picks for each new chord the inversion and octave closest to
+the last one (voice leading), within a range of the written chord. On the pad channel
+the notes that stay are held and the others glide.
+
+**Saxophone and slap bass: physical models in Faust.** The intro's lead (04) is a
+saxophone sample and the bass (05) a slap bass. `faust/sax.dsp` blows a reed into a
+waveguide bore (after the Faust-STK saxophony, see THIRD-PARTY-NOTICES.md). The bell
+reflects through a low-pass and radiates the rest, which keeps the reed in the low
+register. It is blown at 70% of the pressure that closes the reed, so the reed beats
+(a saxophone's buzz) and the tone is steady; a burst of noise as the tongue leaves the
+reed starts it, and each note starts 70 ms in, with the reed already going, as the
+sample did. A formant around the 8th harmonic matches the sample's recording. The
+pattern's pitch sets the bore's length every sample.
+`faust/slapbass.dsp` strikes a string with a thumb pulse. The string slaps the frets (a
+limiter in the loop, so harder notes are brighter and the zing dies as the swing does),
+loses its highs faster than its body, and is heard through a pickup (comb and coil
+resonance) and a fast compressor, as it would be recorded.
+
+Both play the module as Paula played the samples. A volume (Cxx, Axx slides) is loudness
+only, not breath or force, and every note restarts. A transposed sample keeps its
+timbre in harmonics and plays faster, so the models' filters, thumb and decays move
+with the note (`keytrack 1`). The settings were fitted by rendering the models natively
+against the samples' harmonics over time at four pitches (`tools/fit-models.py`), then
+checked in the song: `tools/isolate-part.mjs` takes one instrument's part out of the
+module (with its effects), and `tools/compare-parts.py` renders it both ways and
+compares the notes by volume, pitch, effect and length.
+
+**Drums.** The kick and boom samples (06, 07) each had a percussion figure recorded in
+after the drum. The drums are rebuilt from measurements of the samples
+(`tools/drum-resynth.py --kit beyond-imagination`, from the drum test in
+`tracks/beyond-imagination/drumtest/`), and the figure is sequenced: `mod2song.mjs`
+writes each hit that sounded in the module (not cut off by the channel's next note) as a
+note of a new sample 0B in a fifth column of `song.js`. The replayer takes up to eight
+columns (`NUM_CHANNELS` in `faust/protracker/engine.ts`); the module's four are first.
+
+```sh
+node tools/mod2song.mjs "modules/beyond imagination.mod" beyond-imagination --config=tracks/beyond-imagination/convert.json
+node tools/render.mjs beyond-imagination renders/beyond-imagination-drums.wav --song tracks/beyond-imagination/drumtest/song.js --synth tracks/beyond-imagination/drumtest/samples.ts
+python tools/drum-resynth.py --kit beyond-imagination --check   # writes faust/synth/drumdata-beyond-imagination.ts
+python tools/compare-models.py                                  # the sax and the slap bass against their samples
+python tools/fit-models.py sax                                  # fit a model's settings to its sample (natively, needs faust)
+python tools/compare-parts.py 04                                # the module's sax part, model against sample
+
+# after editing faust/sax.dsp or faust/slapbass.dsp
+node ../javascriptmusic/tools/faust2as/faust2asc.js faust/sax.dsp --name Sax --for-editor --out faust/sax.ts
+node tools/faust-setters.mjs faust/sax.ts                       # named setters for voices.ts
+node tools/render.mjs beyond-imagination --auto
+```
+
 ## License
 
 Copyright (c) 1991-2026 Peter Johan Salomonsen. All rights reserved: see [LICENSE](LICENSE).

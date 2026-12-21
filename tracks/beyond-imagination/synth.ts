@@ -1,0 +1,238 @@
+// Beyond Imagination, with every sample replaced by a real-time synth voice.
+//
+// The module's sequence plays exactly as ProTracker would (faust/protracker/
+// engine.ts runs the replayer); each tracker channel is a SynthChannel
+// (faust/synth/voices.ts) that plays the note, pitch and volume the replayer
+// gives Paula on a synthesised instrument at the full output rate.
+//
+// The chords: samples 01 and 02 were whole chords (C minor and C major,
+// C4 Eb4/E4 G4), one recording transposed for every chord. Here each chord
+// note is its own oscillators, and the chord is voiced by voice leading: the
+// inversion whose notes move the least from the channel's last chord, within
+// the register the module wrote (so its octave jumps stay). See ChordVoice and
+// SynthChannel.voiceChord. synth-samples.ts is the song on the original samples.
+//
+// The drums are rebuilt from measurements of the module's drum samples
+// (tools/drum-resynth.py --kit beyond-imagination). Samples 06 and 07 had a
+// percussion figure recorded in after the drum; here the drum plays alone and
+// the figure is sequenced in song.js's fifth column (sample 0B), note by note,
+// as it sounded in the module.
+import { midichannels, Mastering } from '../mixes/globalimports';
+import { ProTrackerEngine, NUM_CHANNELS } from '../faust/protracker/engine';
+import { SAMPLE_INFO } from '../faust/protracker/samples/beyondimagination-info';
+import {
+    SynthSetup, SynthChannel, SubPatch, mixer,
+    BUS_PIANO, BUS_STRINGS, BUS_LEAD, BUS_KICK, BUS_SNARE, BUS_PERC, BUS_BASS, BUS_PAD,
+    PATCH_CHORD, PATCH_PAD, PATCH_SAW, PATCH_WAVE, PATCH_SAX, PATCH_SLAPBASS,
+    PATCH_BI_KICK, PATCH_BI_BOOM, PATCH_BI_PERC, PATCH_BI_SNARE,
+} from '../faust/synth/voices';
+
+// no sample data: the replayer runs the module's logic on the sample headers
+// alone, and every note plays a synth voice
+const engine = new ProTrackerEngine(new StaticArray<i8>(0), SAMPLE_INFO);
+const setup = new SynthSetup();
+const mastering = new Mastering();
+
+const POSITION: StaticArray<f32> = [-0.6, 0.6, 0.6, -0.6, 0, 0, 0, 0];
+
+export function initializeMidiSynth(): void {
+    // sample (as numbered in song.js) -> instrument
+    setup.patchForSample[0x01] = PATCH_CHORD;    // C minor chord
+    setup.chordMinorForSample[0x01] = true;
+    setup.patchForSample[0x02] = PATCH_CHORD;    // C major chord
+    setup.patchForSample[0x03] = PATCH_PAD;      // soft pad, slow swell
+    setup.patchForSample[0x04] = PATCH_SAX;       // the intro's lead: a saxophone (physical model)
+    setup.patchForSample[0x05] = PATCH_SLAPBASS;  // slap bass (physical model)
+    setup.patchForSample[0x06] = PATCH_BI_KICK;    // the kick (the percussion after it: 0B)
+    setup.patchForSample[0x07] = PATCH_BI_BOOM;    // a long low boom (the percussion after it: 0B)
+    setup.patchForSample[0x08] = PATCH_BI_SNARE;   // noise snare
+    setup.patchForSample[0x09] = PATCH_SAW;      // bright saw: the arpeggios and melodies
+    setup.patchForSample[0x0A] = PATCH_WAVE;     // the 32-byte single-cycle wave
+    setup.patchForSample[0x0B] = PATCH_BI_PERC;    // the percussion figure, sequenced (column 5)
+
+    // ---- the chords
+    setup.chordVoiceLeading = true;     // false: root position moved in parallel, as the samples did
+    setup.chordRange = 6.0;             // how far (semitones) the voicing may move from the module's register
+    setup.chordPull = 0.25;             // keeps the voicing near the module's register
+    // channel 3 holds long pad chords: tied, the shared notes keep sounding. The
+    // other channels play rhythmic stabs, every one attacked
+    setup.chordLegato[3] = true;
+    setup.chordGlide = 0.04;
+    setup.chordDetuneCents = 6.0;
+    setup.chordCutoff = 8.5;
+    setup.chordResonance = 0.7;
+    setup.chordAttack = 0.006;
+
+    // ---- the subtractive patches, from the samples' spectra and envelopes
+    let p: SubPatch = setup.sub[PATCH_PAD];        // 03: harmonics falling smoothly, swells in over ~0.5 s
+    p.saws = 3; p.detuneCents = 8.0; p.spread = 0.6;
+    p.pulseLevel = 0.4; p.pulseWidth = 0.5;
+    p.cutoff = 8.0; p.resonance = 0.7;
+    p.attack = 0.25; p.sustain = 1.0;
+
+    p = setup.sub[PATCH_SAW];                      // 09: bright, harmonics falling slowly
+    p.saws = 2; p.detuneCents = 5.0; p.spread = 0.4;
+    p.cutoff = 14.0; p.resonance = 0.8;
+    p.envCutoff = 8.0; p.envDecay = 0.4;
+    p.attack = 0.003; p.decay = 3.0; p.sustain = 0.7;
+
+    // ---- the physical models: faust/sax.dsp and faust/slapbass.dsp
+    // Fitted to the samples as the module plays them (tools/fit-models.py, then
+    // tools/compare-parts.py in the song): the timbre moves with the note (keytrack 1)
+    // as a transposed sample's does, and the volume is loudness only, as on the Amiga.
+    const sax = setup.sax;                         // 04: 2nd harmonic -7 dB, 3rd -1, 4th -22, 5th-8th -11..-13
+    sax.breathLow = 0.7; sax.breathHigh = 0.7;     // 70% of the reed's closing pressure: it beats, rich and steady
+    sax.stiffness = 0.5; sax.blowpos = 0.5; sax.noise = 0.002;
+    sax.attack = 0.005; sax.bell = 0.95; sax.bellHz = 1500; sax.radiation = 1.0; sax.radHz = 1000; sax.tone = 16000;
+    sax.formantHz = 2200; sax.formantDb = 8; sax.formantQ = 2.5;   // the sample's resonance around its 8th harmonic
+    sax.keytrack = 1; sax.keyRef = 261.63;
+    sax.kickNoise = 1.0; sax.kickTime = 0.01; sax.preroll = 0.07;
+    sax.tuning = 1.95; sax.legato = false; sax.tongueMs = 25;   // every note restarts, as the sample did
+
+    const slap = setup.slap;                       // 05: full level in 1 ms; harmonics 13-16 and 21 bright, dying 3x faster
+    slap.forceLow = 1.2; slap.forceHigh = 1.2;     // the volume is loudness only, as on the Amiga
+    slap.thumb = 1.5; slap.pluckpos = 0.4;
+    slap.fretgap = 0.3; slap.fret = 1.0;
+    slap.decay = 9; slap.decayhi = 30; slap.mute = 300;
+    slap.pickup = 0.16; slap.pickuphz = 1600; slap.pickupq = 3.0;
+    slap.keytrack = 1; slap.keyRef = 65.41;
+    slap.tuning = 0;
+    slap.compRatio = 10; slap.compThresh = 0;     // recorded through a fast compressor, as the sample was
+    slap.compAttack = 0.0002; slap.compRelease = 0.03;
+
+    // ---- 0A: the waveform's 16 harmonics (level, phase), measured on its 32 bytes
+    const WAVE_LEVELS: StaticArray<f32> = [
+        0.7166, 0.3411, 0.1558, 0.0434, 0.0508, 0.0650, 0.0358, 0.0201,
+        0.0363, 0.0388, 0.0415, 0.0302, 0.0407, 0.0493, 0.0492, 0.0439];
+    const WAVE_PHASES: StaticArray<f32> = [
+        3.9427, 1.4236, 1.0664, 0.4940, -0.8265, -1.0399, -1.2482, 4.0301,
+        3.4940, 2.9532, 2.2358, 1.6001, 0.7969, 0.0089, -0.6412, 4.7124];
+    for (let k = 0; k < 16; k++) { setup.waveLevels[k] = WAVE_LEVELS[k]; setup.wavePhases[k] = WAVE_PHASES[k]; }
+    setup.waveDetuneCents = 0.0;
+
+    // ---- drums: rebuilt from the samples' measurements, at the note the module plays them at
+    setup.drumsDenoise = 1.0;           // 0 = with the samples' 8-bit noise, 1 = without
+    setup.drumsAir = 1.0;               // 0 = the samples' bandwidth (4-8 kHz), 1 = air up to 16-18 kHz
+    // ... per drum: the kick, boom and percussion samples play at 8.3 kHz, so all
+    // above 4 kHz would be made up: only a little there. The snare plays at 16.5 kHz.
+    setup.airForPatch[PATCH_BI_KICK] = 0.1;
+    setup.airForPatch[PATCH_BI_BOOM] = 0.1;
+    setup.airForPatch[PATCH_BI_PERC] = 0.25;
+    setup.airForPatch[PATCH_BI_SNARE] = 0.5;
+    setup.drumsTail = 1.0;              // 1 = ring out naturally, 0 = stop where the sample did
+    setup.drumAt(PATCH_BI_KICK, 428);   // C-2
+    setup.drumAt(PATCH_BI_BOOM, 428);
+    setup.drumAt(PATCH_BI_PERC, 428);
+    setup.drumAt(PATCH_BI_SNARE, 214);  // C-3
+
+    // ---- the pitch tracker note C-2 plays (the samples' C-2 is C4, the bass's C2)
+    setup.refHz[PATCH_CHORD] = 261.63;  // chord root C4
+    setup.refHz[PATCH_PAD] = 261.63;
+    setup.refHz[PATCH_SAX] = 261.63;
+    setup.refHz[PATCH_SAW] = 261.63;
+    setup.refHz[PATCH_SLAPBASS] = 65.41;
+    setup.refHz[PATCH_WAVE] = 261.63;
+
+    // ---- level per instrument, matched to the sample at the same volume (C-2, C40, the first 0.6 s;
+    // drums 0.3 s), measured dry against synth-samples.ts
+    setup.gain[PATCH_CHORD] = 1.78;
+    setup.gain[PATCH_PAD] = 3.6;
+    setup.gain[PATCH_SAX] = 4.85;      // calibrated against the sample (tools/compare-models.py)
+    setup.gain[PATCH_SAW] = 4.2;
+    setup.gain[PATCH_SLAPBASS] = 1.3; // calibrated against the sample (tools/compare-models.py)
+    setup.gain[PATCH_WAVE] = 2.0;
+    setup.gain[PATCH_BI_KICK] = 1.38;   // calibrated against the samples (renders/beyond-imagination-drums.wav)
+    setup.gain[PATCH_BI_BOOM] = 1.38;
+    setup.gain[PATCH_BI_PERC] = 1.28;
+    setup.gain[PATCH_BI_SNARE] = 1.38;
+
+    // ---- how long a note takes to fade when the channel plays the next one
+    setup.release[PATCH_CHORD] = 0.15;
+    setup.release[PATCH_PAD] = 0.3;
+    setup.release[PATCH_SAX] = 0.1;
+    setup.release[PATCH_SAW] = 0.12;
+    setup.release[PATCH_SLAPBASS] = 0.06;
+    setup.release[PATCH_WAVE] = 0.05;
+    setup.release[PATCH_BI_KICK] = 0.03;
+    setup.release[PATCH_BI_BOOM] = 0.05;    // the module cuts it with the next note: as there, quickly
+    setup.release[PATCH_BI_PERC] = 0.2;
+    setup.release[PATCH_BI_SNARE] = 0.4;
+
+    // the module's four channels, and the remaster's (song.js columns 5 ..)
+    for (let c = 0; c < NUM_CHANNELS; c++) {
+        const ch = new SynthChannel(engine, c, setup);
+        midichannels[c] = ch;
+        ch.position = POSITION[c];
+        ch.volume = 1.0;
+        ch.reverb = 0.0;
+    }
+
+    // ---- the mix: instrument -> bus
+    setup.busForPatch[PATCH_CHORD] = BUS_STRINGS;
+    setup.busForPatch[PATCH_PAD] = BUS_PAD;
+    setup.busForPatch[PATCH_SAX] = BUS_PAD;
+    setup.busForPatch[PATCH_SAW] = BUS_LEAD;
+    setup.busForPatch[PATCH_SLAPBASS] = BUS_BASS;
+    setup.busForPatch[PATCH_WAVE] = BUS_PIANO;      // (the bus's name is Sonic Dreams'; here: the wave voice)
+    setup.busForPatch[PATCH_BI_KICK] = BUS_KICK;
+    setup.busForPatch[PATCH_BI_BOOM] = BUS_KICK;
+    setup.busForPatch[PATCH_BI_PERC] = BUS_PERC;
+    setup.busForPatch[PATCH_BI_SNARE] = BUS_SNARE;
+
+    const chords = mixer.buses[BUS_STRINGS];
+    chords.ensemble(0.4);
+    chords.reverb = 0.35;
+    chords.delay = 0.1;
+
+    const pad = mixer.buses[BUS_PAD];
+    pad.ensemble(0.3);
+    pad.position = -0.2;
+    pad.reverb = 0.45;
+
+    const lead = mixer.buses[BUS_LEAD];
+    lead.ensemble(0.2);
+    lead.position = 0.2;
+    lead.reverb = 0.3;
+    lead.delay = 0.3;
+
+    const wave = mixer.buses[BUS_PIANO];
+    wave.position = -0.25;
+    wave.reverb = 0.2;
+    wave.delay = 0.15;
+
+    mixer.buses[BUS_BASS].reverb = 0.05;
+    mixer.buses[BUS_KICK].reverb = 0.08;
+    mixer.buses[BUS_SNARE].reverb = 0.2;
+    const perc = mixer.buses[BUS_PERC];
+    perc.position = 0.3;
+    perc.reverb = 0.2;
+    perc.delay = 0.1;
+
+    // one echo: 3/16 note at the module's tempo would be 0.36 s (speed 6, 125 BPM: 0.12 s a row)
+    mixer.echo.time = 0.36;
+    mixer.echo.feedback = 0.4;
+    mixer.echoToReverb = 0.35;
+
+    mixer.room.wet = 1.0;
+    mixer.room.decay = 2.2;
+    mixer.room.predelay = 25;
+    mixer.room.damping = 6000;
+
+    // --- mastering: set by auto_master / the mastering specialist (probe_mix measures the result) ---
+    mastering.gainDb = -7.6;
+    mastering.lowMonoHz = 120;
+    mastering.limiterCeilingDb = -2.2;
+    mastering.lowThresholdDb = -12.0;
+    mastering.midThresholdDb = -12.0;
+    mastering.highThresholdDb = -12.0;
+    mastering.compRatio = 1.5;
+    mastering.compAttackMs = 25.0;
+    mastering.compReleaseMs = 250.0;
+    mastering.limiterReleaseMs = 120.0;
+    // --- end mastering ---
+}
+
+export function postprocess(): void {
+    mixer.process();
+    mastering.processOutputline();
+}

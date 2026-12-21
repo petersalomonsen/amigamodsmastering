@@ -6,14 +6,18 @@
 // CIA timer and its one-tick delay) and sends each row to the engine in
 // synth.ts as control changes, one row ahead of time. The engine starts every
 // row on its own sample-accurate clock. A note-on per tracker note is sent on
-// MIDI channels 0-3 too, so the app's note display follows the music.
+// the channel's MIDI channel too, so the app's note display follows the music.
+//
+// A row has the module's four cells, or up to eight: the extra channels hold
+// parts sequenced in the remaster (a pattern without them keeps four cells).
 //
 // fade: { after, seconds } for songs that loop: play on past the loop point
-// and fade the four voices out (channel volume, before the reverb) starting
+// and fade the channels out (channel volume, before the reverb) starting
 // `after` seconds into the repeat. outroSeconds: time left for the reverb tail.
 // ---------------------------------------------------------------------------
 async function playModule({ patterns, order, speed = 6, bpm = 125, outroSeconds = 0, fade = null }) {
     const NOTE_NAMES = ['C-', 'C#', 'D-', 'D#', 'E-', 'F-', 'F#', 'G-', 'G#', 'A-', 'A#', 'B-'];
+    const MAX_CHANNELS = 8;   // faust/protracker/engine.ts NUM_CHANNELS
     const parsed = patterns.map((text, p) => text.trim().split('\n').map((line, r) => {
         const cells = line.trim().split('|').map((cell) => {
             const [n, s, e] = cell.trim().split(/\s+/);
@@ -21,16 +25,17 @@ async function playModule({ patterns, order, speed = 6, bpm = 125, outroSeconds 
             if (note < 0 || note > 36 || !s || !e) throw new Error(`pattern ${p} row ${r}: cannot read "${cell.trim()}"`);
             return { note, sample: parseInt(s, 16), cmd: parseInt(e[0], 16), param: parseInt(e.slice(1), 16) };
         });
-        if (cells.length !== 4) throw new Error(`pattern ${p} row ${r}: expected 4 cells, got ${cells.length}`);
+        if (cells.length < 4 || cells.length > MAX_CHANNELS) throw new Error(`pattern ${p} row ${r}: expected 4 to ${MAX_CHANNELS} cells, got ${cells.length}`);
         return cells;
     }));
     parsed.forEach((rows, p) => { if (rows.length !== 64) throw new Error(`pattern ${p}: ${rows.length} rows, expected 64`); });
+    const channels = Math.max(...parsed.flat().map((cells) => cells.length));
 
     // --- pass 1: the linear row stream, with start times in seconds
     const tickSeconds = (b) => (Math.floor(1773447 / b) + 1) / 709379;
     const rows = [];
     const visited = new Set();
-    const loopRow = [0, 0, 0, 0], loopCount = [0, 0, 0, 0];
+    const loopRow = new Array(MAX_CHANNELS).fill(0), loopCount = new Array(MAX_CHANNELS).fill(0);
     let pos = 0, row = 0, time = 0, loopTime = null;
     while (rows.length < 50000 && (loopTime === null || time < loopTime + fade.after + fade.seconds)) {
         if (pos >= order.length) { pos = 0; }   // past the last position ProTracker wraps to the first
@@ -81,7 +86,7 @@ async function playModule({ patterns, order, speed = 6, bpm = 125, outroSeconds 
     // --- pass 2: every message with its time, then send them in time order
     const events = [];
     const at = (t, msg) => events.push({ t, msg, n: events.length });
-    for (let c = 0; c < 4; c++) at(0, [0xb0 + c, 7, 127]);   // full volume (a fade from an earlier loop must not stick)
+    for (let c = 0; c < channels; c++) at(0, [0xb0 + c, 7, 127]);   // full volume (a fade from an earlier loop must not stick)
     rows.forEach((r, i) => {
         const ahead = i === 0 ? 0 : rows[i - 1].time;          // row data goes out one row early
         if (i === 0 || r.patternStart) {
@@ -99,7 +104,7 @@ async function playModule({ patterns, order, speed = 6, bpm = 125, outroSeconds 
         });
         at(ahead, [0xb0, 119, i & 0x7f]);
     });
-    const shown = [0, 0, 0, 0];
+    const shown = new Array(channels).fill(0);
     rows.forEach((r) => r.cells.forEach(({ note, cmd }, c) => {
         if (!note || cmd === 3 || cmd === 5) return;   // tone portamento slides, it does not retrigger
         if (shown[c]) at(r.time, [0x80 + c, shown[c], 0]);
@@ -110,7 +115,7 @@ async function playModule({ patterns, order, speed = 6, bpm = 125, outroSeconds 
         const steps = Math.max(1, Math.round(fade.seconds * 20));
         for (let k = 1; k <= steps; k++) {
             const v = Math.round(127 * (1 - k / steps));   // CC7 is a dB curve: this fades smoothly to silence
-            for (let c = 0; c < 4; c++) at(fadeStart + fade.seconds * k / steps, [0xb0 + c, 7, v]);
+            for (let c = 0; c < channels; c++) at(fadeStart + fade.seconds * k / steps, [0xb0 + c, 7, v]);
         }
     }
     shown.forEach((n, c) => { if (n) at(endTime + outroSeconds, [0x80 + c, n, 0]); });

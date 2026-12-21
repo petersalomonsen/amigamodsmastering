@@ -34,6 +34,14 @@ usage (needs numpy, scipy):
   node tools/render.mjs instrument-test renders/test-samples.wav --synth tracks/instrument-test/samples.ts
   python tools/drum-resynth.py [renders/test-samples.wav]      # writes faust/synth/drumdata.ts
   python tools/drum-resynth.py --check                         # also prints how close each one is
+
+Another track's kit: --kit <track>. Its tracks/<track>/convert.json has a "drums"
+list, its drum test is rendered to renders/<track>-drums.wav (see the track's
+drumtest/song.js), and the tool writes faust/synth/drumdata-<track>.ts. A drum
+can be part of a sample ("from"/"to", seconds at the note it is played at): a
+drum sample with more recorded after it (a percussion figure) gives the drum
+and one hit of the figure as two drums.
+  python tools/drum-resynth.py --kit beyond-imagination --check
 """
 import sys, os
 import numpy as np
@@ -116,18 +124,47 @@ def frame_pos(n):
     return (np.arange(n) + 0.5) / HOP - 0.5
 
 
-def load_hits(path):
+def load_hits(path, drums=None):
     sr, x = wavfile.read(path)
     assert sr == 44100, 'the instrument test is rendered at 44.1 kHz'
     x = x.astype(np.float64)
     if x.ndim > 1: x = x.mean(axis=1)
     step = 24 * 6 * (int(1773447 / 125) + 1) / 709379
     hits = {}
-    for name, i, length, period, top in DRUMS:
+    for name, i, length, period, top in (drums or DRUMS):
         s0 = int(i * step * SR); dur = length / (PAL / period)
         seg = x[s0:s0 + int((dur + 0.05) * SR)]
         on = int(np.argmax(np.abs(seg) > 1e-4))
         hits[name] = seg[on:on + int(dur * SR) + 1]
+    return hits
+
+
+def kit_config(kit):
+    import json
+    cfg = json.load(open(os.path.join(ROOT, 'tracks', kit, 'convert.json')))
+    return cfg['drums']
+
+
+def load_kit_hits(path, kit):
+    """the kit's drums from its drum test: each a sample (or a part of one, from/to) as Paula played it"""
+    sr, x = wavfile.read(path)
+    assert sr == 44100
+    x = x.astype(np.float64)
+    if np.abs(x).max() > 2: x = x / 32768.0
+    if x.ndim > 1: x = x.mean(axis=1)
+    step = 24 * 6 * (int(1773447 / 125) + 1) / 709379
+    hits = {}
+    for d in kit_config(kit):
+        s0 = int(d['hit'] * step * SR)
+        on0 = s0 + int(np.argmax(np.abs(x[s0:s0 + int(0.05 * SR)]) > 1e-4))   # the sample's start
+        a = on0 + int(d.get('from', 0.0) * SR)
+        if d.get('from', 0.0) > 0:
+            # the hit inside the sample: where it rises, 0.5 ms before its first big swing
+            w = x[a - int(0.01 * SR):a + int(0.02 * SR)]
+            k = int(np.argmax(np.abs(w) > 0.3 * np.abs(w).max()))
+            a = a - int(0.01 * SR) + max(0, k - int(0.0005 * SR))
+        b = on0 + int(d['to'] * SR)
+        hits[d['name']] = (x[a:b], (a - on0) / SR)
     return hits
 
 
@@ -229,8 +266,8 @@ def band_distance(a, b):
     return np.mean(np.abs(A - B)[m])
 
 
-def sample_bytes():
-    src = open(os.path.join(ROOT, 'faust/protracker/samples/sonicdreams.ts')).read()
+def sample_bytes(stem='sonicdreams'):
+    src = open(os.path.join(ROOT, 'faust/protracker/samples/%s.ts' % stem)).read()
     info = src[src.index('SAMPLE_INFO'):]; info = info[info.index('[') + 1:info.index(']')]
     data = src[src.index('SAMPLE_DATA'):]; data = data[data.index('[') + 1:data.index(']')]
     import re
@@ -238,11 +275,15 @@ def sample_bytes():
     return np.array(num(info)).reshape(-1, 6), np.array(num(data), dtype=float)
 
 
-def hifi(x, G, cf, q, sample_no, period, top):
-    """clean (quantization noise out) and air (bands above the top) tables"""
-    info, data = sample_bytes()
+def hifi(x, G, cf, q, sample_no, period, top, stem='sonicdreams', part=None):
+    """clean (quantization noise out) and air (bands above the top) tables.
+    part: (start, end) in seconds at the played rate, for a drum that is part of a sample"""
+    info, data = sample_bytes(stem)
     off, length = info[sample_no - 1][0], info[sample_no - 1][1]
     raw = data[off:off + length]
+    if part is not None:
+        rate = PAL / period
+        raw = raw[int(part[0] * rate):int(part[1] * rate)]
     step = np.sqrt(np.mean(x ** 2)) / np.sqrt(np.mean(raw ** 2))     # one 8-bit step at the render's level
     rate = PAL / period
     # quantization noise: variance step^2/12, white from 0 to rate/2: a band inside gets
@@ -302,8 +343,11 @@ def fmt(a, per_line=12):
 
 
 def main():
-    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    kit = sys.argv[sys.argv.index('--kit') + 1] if '--kit' in sys.argv else None
+    args = [a for i, a in enumerate(sys.argv[1:]) if not a.startswith('--') and sys.argv[i] != '--kit']
     check = '--check' in sys.argv
+    if kit:
+        return main_kit(kit, args[0] if args else os.path.join(ROOT, 'renders/%s-drums.wav' % kit), check)
     hits = load_hits(args[0] if args else os.path.join(ROOT, 'renders/test-samples.wav'))
     out = ['// Drum parameters for ResynthDrumVoice (faust/synth/voices.ts), measured from the',
            '// module\'s drum samples by tools/drum-resynth.py. Do not edit: run the tool again.',
@@ -361,6 +405,69 @@ def main():
     path = os.path.join(ROOT, 'faust/synth/drumdata.ts')
     open(path, 'w').write('\n'.join(out))
     print('wrote', os.path.relpath(path, ROOT), '(%d kB)' % (os.path.getsize(path) // 1024))
+
+
+def emit(out, name, nfr, H, q, seed, cf_all, rings, tail_from, tail_bands, tail_tone, Gn, Gc, Ga, phf=None, C=None):
+    out.append('// %s: %d frames, %d tone harmonics' % (name.lower(), nfr, H))
+    out.append('export const RS_%s_FRAMES: i32 = %d;' % (name, nfr))
+    out.append('export const RS_%s_HARMONICS: i32 = %d;' % (name, H))
+    out.append('export const RS_%s_Q: f32 = %.5f;' % (name, q))
+    out.append('export const RS_%s_SEED: u32 = %d;' % (name, seed))
+    out.append('export const RS_%s_BANDS: i32 = %d;' % (name, len(cf_all)))
+    out.append('export const RS_%s_CENTRES: StaticArray<f32> = [\n%s];' % (name, fmt(cf_all)))
+    out.append('export const RS_%s_RINGS: bool = %s;' % (name, 'true' if rings else 'false'))
+    out.append('export const RS_%s_TAIL_FROM: i32 = %d;   // the frame the tail starts from' % (name, tail_from))
+    out.append('// tail: decay after the last frame, dB/s, per band and per tone harmonic')
+    out.append('export const RS_%s_TAIL: StaticArray<f32> = [\n%s];' % (name, fmt(tail_bands)))
+    out.append('export const RS_%s_TONE_TAIL: StaticArray<f32> = [\n%s];' % (name, fmt(tail_tone)))
+    out.append('// noise level per frame and band (frame-major): as the sample, 8-bit noise and all')
+    out.append('export const RS_%s_NOISE: StaticArray<f32> = [\n%s];' % (name, fmt(Gn.T)))
+    out.append('// the same without the 8-bit quantization noise')
+    out.append('export const RS_%s_CLEAN: StaticArray<f32> = [\n%s];' % (name, fmt(Gc.T)))
+    out.append('// air: above the sample\'s top (added as power)')
+    out.append('export const RS_%s_AIR: StaticArray<f32> = [\n%s];' % (name, fmt(Ga.T)))
+    if H:
+        out.append('// tone phase (radians) at each frame centre')
+        out.append('export const RS_%s_PHASE: StaticArray<f32> = [\n%s];' % (name, fmt(phf)))
+        out.append('// tone harmonics per frame: re, im for harmonic 1..%d (y = re cos(h ph) - im sin(h ph))' % H)
+        out.append('export const RS_%s_TONE: StaticArray<f32> = [\n%s];' % (name, fmt(np.stack([C.real, C.imag], 2))))
+    else:
+        out.append('export const RS_%s_PHASE: StaticArray<f32> = [0.0];' % name)
+        out.append('export const RS_%s_TONE: StaticArray<f32> = [0.0];' % name)
+    out.append('')
+
+
+def main_kit(kit, path, check):
+    import re
+    stem = re.sub(r'[^a-z0-9]', '', kit.lower())
+    hits = load_kit_hits(path, kit)
+    out = ['// Drum parameters for ResynthDrumVoice (faust/synth/voices.ts), measured from the',
+           '// drum samples of tracks/%s by tools/drum-resynth.py --kit %s. Do not edit: run the tool again.' % (kit, kit),
+           '// Frames are %d samples at 44.1 kHz (%.3f ms) of the sample played at the module\'s note.' % (HOP, HOP / SR * 1000), '']
+    for d in kit_config(kit):
+        name = d['name']; x, start = hits[name]; n = len(x)
+        period = d['period']; top = d['top']; H = d.get('harmonics', 0)
+        tone = np.zeros(n); phf = C = None
+        if H:
+            phf, C = tone_model(x, H)
+            tone = tone_synth(phf, C, n)
+        cf, q, G, seed, nz = noise_model(x - tone, top)
+        nfr = G.shape[1]
+        cf_all, Gn, Gc, Ga, slope, floor_db = hifi(x - tone, G, cf, q, int(d['sample'], 16), period, top,
+                                                   stem=stem, part=(start, start + n / SR))
+        R, tail_bands, tail_tone, tail_from = tails(x, np.sqrt(Gc ** 2 + Ga ** 2), cf_all, C if H else None)
+        rings = d.get('rings', True)
+        if check:
+            y = tone + nz
+            r = lambda v: 20 * np.log10(np.sqrt(np.mean(v ** 2)))
+            print('%-8s %3d frames (%.3f s from %.3f s)  level sample %.1f dB, resynthesis %.1f dB  band distance %.2f dB'
+                  % (name, nfr, n / SR, start, r(x), r(y), band_distance(x, y)))
+            print('         hi-fi: %d air bands up to %.0f Hz along %.1f dB/octave;  tail: %s'
+                  % (len(cf_all) - NB, cf_all[-1], slope, ('%.0f dB/s, 60 dB in %.2f s' % (R, 60 / R)) if rings else 'none'))
+        emit(out, name, nfr, H, q, seed, cf_all, rings, tail_from, tail_bands, tail_tone, Gn, Gc, Ga, phf, C)
+    p = os.path.join(ROOT, 'faust/synth/drumdata-%s.ts' % kit)
+    open(p, 'w').write('\n'.join(out))
+    print('wrote', os.path.relpath(p, ROOT), '(%d kB)' % (os.path.getsize(p) // 1024))
 
 
 if __name__ == "__main__":

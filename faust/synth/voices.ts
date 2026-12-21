@@ -17,8 +17,10 @@
 import { MidiChannel, MidiVoice } from '../../midi/midisynth';
 import { outputline } from '../../mixes/globalimports';
 import { Amigaroom } from '../amigaroom';
-import { ProTrackerEngine } from '../protracker/engine';
+import { ProTrackerEngine, NUM_CHANNELS } from '../protracker/engine';
 import { MpianoDsp, MpianoEffectDsp } from '../mpiano';
+import { SaxDsp } from '../sax';
+import { SlapbassDsp } from '../slapbass';
 import {
     RS_FRAME_SECONDS, RS_MAX_BANDS,
     RS_KICK_FRAMES, RS_KICK_HARMONICS, RS_KICK_Q, RS_KICK_SEED, RS_KICK_BANDS, RS_KICK_CENTRES, RS_KICK_NOISE, RS_KICK_CLEAN, RS_KICK_AIR, RS_KICK_RINGS, RS_KICK_TAIL_FROM, RS_KICK_TAIL, RS_KICK_TONE_TAIL, RS_KICK_PHASE, RS_KICK_TONE,
@@ -28,7 +30,13 @@ import {
     RS_REVSNARE_FRAMES, RS_REVSNARE_HARMONICS, RS_REVSNARE_Q, RS_REVSNARE_SEED, RS_REVSNARE_BANDS, RS_REVSNARE_CENTRES, RS_REVSNARE_NOISE, RS_REVSNARE_CLEAN, RS_REVSNARE_AIR, RS_REVSNARE_RINGS, RS_REVSNARE_TAIL_FROM, RS_REVSNARE_TAIL, RS_REVSNARE_TONE_TAIL, RS_REVSNARE_PHASE, RS_REVSNARE_TONE,
 } from './drumdata';
 import {
-    SR, Noise, Saw, Pulse, Sine, SVF, OnePole, Mode, Peak, Ensemble, PingPong, Delay,
+    RS_BIKICK_FRAMES, RS_BIKICK_HARMONICS, RS_BIKICK_Q, RS_BIKICK_SEED, RS_BIKICK_BANDS, RS_BIKICK_CENTRES, RS_BIKICK_NOISE, RS_BIKICK_CLEAN, RS_BIKICK_AIR, RS_BIKICK_RINGS, RS_BIKICK_TAIL_FROM, RS_BIKICK_TAIL, RS_BIKICK_TONE_TAIL, RS_BIKICK_PHASE, RS_BIKICK_TONE,
+    RS_BIPERC_FRAMES, RS_BIPERC_HARMONICS, RS_BIPERC_Q, RS_BIPERC_SEED, RS_BIPERC_BANDS, RS_BIPERC_CENTRES, RS_BIPERC_NOISE, RS_BIPERC_CLEAN, RS_BIPERC_AIR, RS_BIPERC_RINGS, RS_BIPERC_TAIL_FROM, RS_BIPERC_TAIL, RS_BIPERC_TONE_TAIL, RS_BIPERC_PHASE, RS_BIPERC_TONE,
+    RS_BIBOOM_FRAMES, RS_BIBOOM_HARMONICS, RS_BIBOOM_Q, RS_BIBOOM_SEED, RS_BIBOOM_BANDS, RS_BIBOOM_CENTRES, RS_BIBOOM_NOISE, RS_BIBOOM_CLEAN, RS_BIBOOM_AIR, RS_BIBOOM_RINGS, RS_BIBOOM_TAIL_FROM, RS_BIBOOM_TAIL, RS_BIBOOM_TONE_TAIL, RS_BIBOOM_PHASE, RS_BIBOOM_TONE,
+    RS_BISNARE_FRAMES, RS_BISNARE_HARMONICS, RS_BISNARE_Q, RS_BISNARE_SEED, RS_BISNARE_BANDS, RS_BISNARE_CENTRES, RS_BISNARE_NOISE, RS_BISNARE_CLEAN, RS_BISNARE_AIR, RS_BISNARE_RINGS, RS_BISNARE_TAIL_FROM, RS_BISNARE_TAIL, RS_BISNARE_TONE_TAIL, RS_BISNARE_PHASE, RS_BISNARE_TONE,
+} from './drumdata-beyond-imagination';
+import {
+    SR, TWO_PI, Noise, Saw, Pulse, Sine, SVF, OnePole, Mode, Peak, Ensemble, PingPong, Delay,
     periodToSemis, semisToRatio, dbToGain, decayCoef, smoothCoef,
 } from './dsp';
 
@@ -45,7 +53,25 @@ export const PATCH_HIHAT: i32 = 7;
 export const PATCH_BOOGIE: i32 = 8;
 export const PATCH_SNARE: i32 = 9;
 export const PATCH_REVSNARE: i32 = 10;
-export const NUM_PATCHES: i32 = 11;
+// Beyond Imagination
+export const PATCH_CHORD: i32 = 11;     // a chord sample: triad, voiced by voice leading (ChordVoice)
+export const PATCH_PAD: i32 = 12;       // subtractive voices (SubVoice), one recipe each in SynthSetup.sub
+export const PATCH_SQUARE: i32 = 13;
+export const PATCH_SAW: i32 = 14;
+export const PATCH_BASS: i32 = 15;
+export const PATCH_WAVE: i32 = 16;      // a single-cycle waveform, played back additively (WaveVoice)
+export const PATCH_CRASH: i32 = 17;
+// Beyond Imagination's drums, resynthesised (faust/synth/drumdata-beyond-imagination.ts)
+export const PATCH_BI_KICK: i32 = 18;
+export const PATCH_BI_BOOM: i32 = 19;
+export const PATCH_BI_PERC: i32 = 20;
+export const PATCH_BI_SNARE: i32 = 21;
+// physical models (faust/sax.dsp, faust/slapbass.dsp)
+export const PATCH_SAX: i32 = 22;
+export const PATCH_SLAPBASS: i32 = 23;
+export const NUM_PATCHES: i32 = 24;
+/** The patches Sonic Dreams uses (its live instruments are 1 .. this - 1). */
+export const SONIC_DREAMS_PATCHES: i32 = 11;
 
 // Mix buses: where the instruments go once they are no longer tied to the
 // Amiga's four channels.
@@ -56,7 +82,9 @@ export const BUS_KICK: i32 = 3;
 export const BUS_SNARE: i32 = 4;
 export const BUS_HIHAT: i32 = 5;
 export const BUS_PERC: i32 = 6;
-export const NUM_BUSES: i32 = 7;
+export const BUS_BASS: i32 = 7;
+export const BUS_PAD: i32 = 8;
+export const NUM_BUSES: i32 = 9;
 
 /**
  * What to play for each sample of the module, and how. One shared instance;
@@ -97,6 +125,7 @@ export class SynthSetup {
     drumsResynth: bool = false;    // true: the drums rebuilt from the samples' measurements (ResynthDrumVoice); false: DrumVoice
     drumsDenoise: f32 = 1.0;       // resynthesised drums: 0 = with the samples' 8-bit noise, 1 = without
     drumsAir: f32 = 1.0;           // resynthesised drums: 0 = the samples' bandwidth, 1 = up to 16-18 kHz
+    airForPatch: StaticArray<f32> = new StaticArray<f32>(NUM_PATCHES).fill(1.0);   // x drumsAir, per drum
     drumsTail: f32 = 1.0;          // resynthesised drums: 1 = ring out naturally, 0 = stop where the sample did, between = shorter
     stringsBowed: bool = false;    // true: bowed waveguide strings (BowedStringsVoice); false: saws (StringsVoice)
     bowPressure: f32 = 0.35;       // bow force at full volume: higher = grittier, brighter
@@ -126,11 +155,43 @@ export class SynthSetup {
     kickHeadRing: f32 = 0.4;       // how long the head rings (seconds)
     kickHeadMix: f32 = 0.5;        // how loud the head resonance is
 
+    snareNoiseHz: f32 = 3200.0;    // centre of the snare's noise band (the designed snare)
+
     // hihat: metallic squares and noise, band-passed high, plus a body band
     hihatBodyHz: f32 = 3000.0;     // centre of the body band
     hihatBody: f32 = 0.2;          // how much body (0 = the thin hat as before)
     synthLfoHz: f32 = 0.6;
     synthLfoDepth: f32 = 0.35;
+
+    // chords (ChordVoice): a chord sample plays a triad on the tracker note, and
+    // the voicing is chosen like a player would, not transposed in parallel
+    /** sample number (1-based) -> true: the chord sample is minor, false: major */
+    chordMinorForSample: StaticArray<bool> = new StaticArray<bool>(32);
+    chordVoiceLeading: bool = true;   // false: every chord in root position, moved in parallel (as the sample did)
+    chordRange: f32 = 6.0;            // semitones the voicing's centre may move from the original's: keeps the register
+    chordPull: f32 = 0.25;            // per semitone off the original's centre, against the movement of the voices
+    /** per tracker channel: true = notes held through a chord change, the moving ones glide (legato) */
+    chordLegato: StaticArray<bool> = new StaticArray<bool>(NUM_CHANNELS);
+    chordGlide: f32 = 0.04;           // legato: seconds a moving voice takes to its new note
+    chordDetuneCents: f32 = 6.0;      // the three saws on each chord note
+    chordCutoff: f32 = 6.0;           // x the voicing's middle note
+    chordResonance: f32 = 0.7;
+    chordAttack: f32 = 0.006;
+
+    /** the recipes of the subtractive patches (SubVoice), per patch */
+    sub: StaticArray<SubPatch> = new StaticArray<SubPatch>(NUM_PATCHES);
+    sax: SaxParams = new SaxParams();
+    slap: SlapParams = new SlapParams();
+
+    /** WaveVoice: the waveform's harmonics 1..16, level and phase (radians) */
+    waveLevels: StaticArray<f32> = new StaticArray<f32>(16);
+    wavePhases: StaticArray<f32> = new StaticArray<f32>(16);
+    waveDetuneCents: f32 = 0.0;       // a second copy, detuned, for width (0 = one oscillator)
+
+    // crash: metallic squares and noise, long decay
+    crashDecay: f32 = 1.6;
+    crashLength: f32 = 2.5;
+    crashHz: f32 = 6500.0;
 
     /** A drum's recipe is tuned at the period the module plays it at: pitch ratio 1 there. */
     drumAt(patch: i32, period: i32): void {
@@ -142,8 +203,30 @@ export class SynthSetup {
             this.gain[i] = 1.0;
             this.refHz[i] = 261.63;
             this.release[i] = 0.05;
+            this.sub[i] = new SubPatch();
         }
     }
+}
+
+/**
+ * One subtractive synth recipe (SubVoice): detuned saws, a pulse and a sine an
+ * octave down, through a resonant low-pass with its own envelope.
+ */
+export class SubPatch {
+    saws: i32 = 1;              // saws in the stack, 0..5
+    detuneCents: f32 = 0.0;     // the outermost saws, up and down
+    spread: f32 = 0.5;          // stereo spread of the saws
+    sawLevel: f32 = 1.0;
+    pulseLevel: f32 = 0.0;
+    pulseWidth: f32 = 0.5;
+    subLevel: f32 = 0.0;        // sine an octave down
+    cutoff: f32 = 8.0;          // x the note's pitch
+    resonance: f32 = 0.7;
+    envCutoff: f32 = 0.0;       // extra cutoff at the attack, x the note's pitch, decaying
+    envDecay: f32 = 0.3;        // seconds (to -60 dB) of the filter envelope
+    attack: f32 = 0.005;        // seconds (time constant)
+    decay: f32 = 1.0;           // seconds to -60 dB, towards the sustain level
+    sustain: f32 = 1.0;         // 0..1
 }
 
 // ----------------------------------------------------------------- voices
@@ -283,6 +366,205 @@ export class PianoVoice extends Voice {
         this.prompt *= this.promptCoef;
         this.left = this.toneL.next(this.fout[0]) * g;
         this.right = this.toneR.next(this.fout[1]) * g;
+    }
+}
+
+/** SaxVoice (faust/sax.dsp): the breath follows the tracker volume. */
+export class SaxParams {
+    breathLow: f32 = 0.7;       // breath at volume 0 (with stiffness 0.5: the fraction of the reed's closing pressure)
+    breathHigh: f32 = 0.7;      // ... and at 64. Equal: the volume is loudness only, as on the Amiga
+    stiffness: f32 = 0.5;
+    blowpos: f32 = 0.2;         // 0.5 = clarinet; lower = more even harmonics
+    noise: f32 = 0.05;
+    attack: f32 = 0.02;
+    bell: f32 = 0.95;
+    bellHz: f32 = 1500;         // above it the bell radiates instead of reflecting
+    radiation: f32 = 0.5;
+    radHz: f32 = 1500;          // what leaves the bell: above this corner
+    tone: f32 = 8000;
+    formantHz: f32 = 1600;      // a resonance of the body and the recording
+    formantDb: f32 = 0;
+    formantQ: f32 = 1;
+    tuning: f32 = 1;            // samples, measured so the pitch is right
+    keytrack: f32 = 0;          // 1: bellHz and tone move with the note (the timbre stays put in harmonics, like a sample's)
+    keyRef: f32 = 261.63;       // the note bellHz and tone are set for
+    kickNoise: f32 = 0.3;       // noise at the start: the tongue leaving the reed sets it going
+    kickTime: f32 = 0.01;       // s
+    preroll: f32 = 0;           // s run at note-on, unheard, so the note starts with the reed already going
+    legato: bool = true;        // a new note on a sounding sax is tongued, not restarted
+    tongueMs: f32 = 25;         // how long the tongue stops the air
+}
+
+/** SlapBassVoice (faust/slapbass.dsp): the thumb's force follows the tracker volume. */
+export class SlapParams {
+    forceLow: f32 = 0.3;        // force at volume 0
+    forceHigh: f32 = 1.2;       // ... and at 64: harder slaps hit the frets more
+    thumb: f32 = 1.0;           // ms
+    pluckpos: f32 = 0.25;
+    fretgap: f32 = 0.5;
+    fret: f32 = 0.5;
+    decay: f32 = 14;            // dB/s at the fundamental
+    decayhi: f32 = 50;          // dB/s at 1 kHz
+    mute: f32 = 300;            // dB/s after the note
+    pickup: f32 = 0.16;
+    pickuphz: f32 = 2500;
+    pickupq: f32 = 1.2;
+    tuning: f32 = 0;
+    compRatio: f32 = 1;         // the recording's compressor (1 = off)
+    compThresh: f32 = 0;        // dB
+    compAttack: f32 = 0.0005;   // s
+    compRelease: f32 = 0.05;    // s
+    keytrack: f32 = 0;          // 1: thumb, decays and pickup resonance move with the note, like a sample's
+    keyRef: f32 = 65.41;        // the note they are set for
+}
+
+/**
+ * Saxophone, a physical model (faust/sax.dsp): a reed blown into a waveguide
+ * bore. The pitch follows the tracker every frame; the breath follows the
+ * volume (so volume slides blow softer or harder, darker or brighter); a new
+ * note on a sounding sax is tongued (SynthChannel calls tongue()).
+ */
+export class SaxVoice extends Voice {
+    dsp: SaxDsp = new SaxDsp();
+    fin: StaticArray<f32> = new StaticArray<f32>(0);
+    fout: StaticArray<f32> = new StaticArray<f32>(1);
+    lastHz: f32 = -1;
+    breath: f32 = 0;
+    tongueLeft: i32 = 0;
+
+    constructor(setup: SynthSetup, patch: i32) {
+        super(setup, patch);
+        this.dsp.init(<i32>SR);
+    }
+
+    breathFor(vol: f32): f32 {
+        const p = this.setup.sax;
+        return p.breathLow + (p.breathHigh - p.breathLow) * vol;
+    }
+
+    start(hz: f32, vol: f32): void {
+        const p = this.setup.sax;
+        const d = this.dsp;
+        d.instanceClear();
+        d.set_freq(hz);
+        this.lastHz = hz;
+        this.breath = this.breathFor(vol);
+        d.set_breath(this.breath);
+        d.set_stiffness(p.stiffness);
+        d.set_blowpos(p.blowpos);
+        d.set_noise(p.noise);
+        d.set_attack(p.attack);
+        d.set_release(this.setup.release[this.patch]);
+        d.set_bell(p.bell);
+        d.set_bellhz(p.bellHz);
+        d.set_radiation(p.radiation);
+        d.set_radhz(p.radHz);
+        d.set_tone(p.tone);
+        d.set_formanthz(p.formantHz);
+        d.set_formantdb(p.formantDb);
+        d.set_formantq(p.formantQ);
+        d.set_tuning(p.tuning);
+        d.set_keytrack(p.keytrack);
+        d.set_keyref(p.keyRef);
+        d.set_kicknoise(p.kickNoise);
+        d.set_kicktime(p.kickTime);
+        d.set_tongue(0);
+        d.set_gate(1);
+        this.tongueLeft = 0;
+        d.control();
+        for (let i = 0, n = <i32>(p.preroll * SR); i < n; i++) d.frame(this.fin, this.fout);
+    }
+
+    /** A new note without a new attack: the tongue stops the air for a moment. */
+    tongue(vol: f32): void {
+        this.volTarget = vol;
+        this.tongueLeft = <i32>(this.setup.sax.tongueMs * 0.001 * SR);
+        this.dsp.set_tongue(1);
+        this.dsp.control();
+    }
+
+    stop(): void {
+        this.dsp.set_gate(0);
+        this.dsp.control();
+    }
+
+    frame(hz: f32): void {
+        const d = this.dsp;
+        let dirty = false;
+        if (hz != this.lastHz) { d.set_freq(hz); this.lastHz = hz; dirty = true; }
+        const br = this.breathFor(this.vol);
+        if (Mathf.abs(br - this.breath) > 0.002) { this.breath = br; d.set_breath(br); dirty = true; }
+        if (this.tongueLeft > 0) {
+            this.tongueLeft--;
+            if (this.tongueLeft == 0) { d.set_tongue(0); dirty = true; }
+        }
+        if (dirty) d.control();
+        d.frame(this.fin, this.fout);
+        // the level follows the volume (render's gain), the breath shapes the sound
+        const y = this.fout[0] * (this.setup.sax.breathHigh / Mathf.max(this.breath, 0.05));
+        this.left = y;
+        this.right = y;
+    }
+}
+
+/**
+ * Slap bass, a physical model (faust/slapbass.dsp): a thumb-struck string
+ * hitting the frets, heard by a pickup. The volume at the note sets how hard
+ * the thumb hits (brighter, more fret); the pitch follows the tracker.
+ */
+export class SlapBassVoice extends Voice {
+    dsp: SlapbassDsp = new SlapbassDsp();
+    fin: StaticArray<f32> = new StaticArray<f32>(0);
+    fout: StaticArray<f32> = new StaticArray<f32>(1);
+    lastHz: f32 = -1;
+
+    constructor(setup: SynthSetup, patch: i32) {
+        super(setup, patch);
+        this.dsp.init(<i32>SR);
+    }
+
+    start(hz: f32, vol: f32): void {
+        const p = this.setup.slap;
+        const d = this.dsp;
+        d.instanceClear();
+        d.set_freq(hz);
+        this.lastHz = hz;
+        d.set_force(p.forceLow + (p.forceHigh - p.forceLow) * vol);
+        d.set_thumb(p.thumb);
+        d.set_pluckpos(p.pluckpos);
+        d.set_fretgap(p.fretgap);
+        d.set_fret(p.fret);
+        d.set_decay(p.decay);
+        d.set_decayhi(p.decayhi);
+        d.set_mute(p.mute);
+        d.set_pickup(p.pickup);
+        d.set_pickuphz(p.pickuphz);
+        d.set_pickupq(p.pickupq);
+        d.set_tuning(p.tuning);
+        d.set_keytrack(p.keytrack);
+        d.set_keyref(p.keyRef);
+        d.set_compratio(p.compRatio);
+        d.set_compthresh(p.compThresh);
+        d.set_compattack(p.compAttack);
+        d.set_comprelease(p.compRelease);
+        d.set_gate(1);
+        d.control();
+    }
+
+    stop(): void {
+        this.dsp.set_gate(0);
+        this.dsp.control();
+    }
+
+    frame(hz: f32): void {
+        if (hz != this.lastHz) {
+            this.dsp.set_freq(hz);
+            this.lastHz = hz;
+            this.dsp.control();
+        }
+        this.dsp.frame(this.fin, this.fout);
+        this.left = this.fout[0];
+        this.right = this.fout[0];
     }
 }
 
@@ -553,6 +835,209 @@ export class SynthVoice extends Voice {
     }
 }
 
+/**
+ * A chord sample played as a chord: three notes, each three detuned saws
+ * (spread left, centre, right) at the full output rate, through a low-pass per
+ * side that follows the voicing. The notes are absolute pitches (MIDI note
+ * numbers), so the channel can choose the voicing (SynthChannel.voiceChord):
+ * the inversion closest to the last chord within the original register, as a
+ * player would, instead of the sample's one shape moved in parallel. Their
+ * frequencies follow the channel's pitch (vibrato) through `root`, the note
+ * the tracker plays. With legato the voice moves to the next chord without a
+ * new attack: shared notes keep sounding, the others glide.
+ */
+export const CHORD_NOTES: i32 = 3;
+export class ChordVoice extends Voice {
+    saws: StaticArray<Saw> = new StaticArray<Saw>(CHORD_NOTES * 3);
+    cur: StaticArray<f32> = new StaticArray<f32>(CHORD_NOTES);   // sounding pitch, MIDI note
+    tgt: StaticArray<f32> = new StaticArray<f32>(CHORD_NOTES);
+    root: f32 = 60;          // the MIDI note `hz` is the pitch of (the tracker note)
+    third: i32 = 4;
+    lpL: SVF = new SVF();
+    lpR: SVF = new SVF();
+    hpL: SVF = new SVF();
+    hpR: SVF = new SVF();
+    env: f32 = 0;
+    attackCoef: f32 = 0;
+    glideCoef: f32 = 0;
+    noise: Noise;
+
+    constructor(setup: SynthSetup, patch: i32, seed: u32) {
+        super(setup, patch);
+        this.noise = new Noise(seed);
+        for (let i = 0; i < CHORD_NOTES * 3; i++) this.saws[i] = new Saw();
+        this.hpL.set(110, 0.7); this.hpR.set(110, 0.7);
+    }
+
+    start(hz: f32, vol: f32): void {
+        for (let i = 0; i < CHORD_NOTES * 3; i++) this.saws[i].phase = (this.noise.next() + 1.0) * 0.5;
+        this.env = 0;
+        this.attackCoef = smoothCoef(this.setup.chordAttack);
+        this.glideCoef = smoothCoef(Mathf.max(0.001, this.setup.chordGlide));
+        // until the channel voices it: root position on the note (a live key plays this)
+        const r = <f32>Mathf.round(69.0 + 12.0 * Mathf.log2(Mathf.max(hz, 1.0) / 440.0));
+        this.root = r;
+        this.cur[0] = r; this.cur[1] = r + <f32>this.third; this.cur[2] = r + 7.0;
+        for (let n = 0; n < CHORD_NOTES; n++) this.tgt[n] = this.cur[n];
+    }
+
+    /** Sound these notes (MIDI, ascending) over `root`; jump: at once, else glide. */
+    voice(root: f32, notes: StaticArray<f32>, jump: bool): void {
+        this.root = root;
+        for (let n = 0; n < CHORD_NOTES; n++) {
+            this.tgt[n] = notes[n];
+            if (jump) this.cur[n] = notes[n];
+        }
+    }
+
+    frame(hz: f32): void {
+        const s = this.setup;
+        let mid: f32 = 0;
+        for (let n = 0; n < CHORD_NOTES; n++) {
+            this.cur[n] += (this.tgt[n] - this.cur[n]) * this.glideCoef;
+            mid += this.cur[n];
+        }
+        mid /= <f32>CHORD_NOTES;
+        if ((this.t & 31) == 0) {
+            const fc = hz * semisToRatio(mid - this.root) * s.chordCutoff;
+            this.lpL.set(fc, s.chordResonance); this.lpR.set(fc, s.chordResonance);
+        }
+        const det = semisToRatio(s.chordDetuneCents * 0.01) - 1.0;
+        let l: f32 = 0, r: f32 = 0;
+        for (let n = 0; n < CHORD_NOTES; n++) {
+            const f = hz * semisToRatio(this.cur[n] - this.root);
+            const a = this.saws[n * 3].next(f);
+            const b = this.saws[n * 3 + 1].next(f * (1.0 + det));
+            const c = this.saws[n * 3 + 2].next(f * (1.0 - det * 0.93));
+            l += a * 0.7 + b + c * 0.35;
+            r += a * 0.7 + b * 0.35 + c;
+        }
+        this.env += (1.0 - this.env) * this.attackCoef;
+        this.left = this.hpL.hp(this.lpL.lp(l)) * this.env * 0.2;
+        this.right = this.hpR.hp(this.lpR.lp(r)) * this.env * 0.2;
+    }
+}
+
+/** A subtractive synth voice; the recipe is SynthSetup.sub[patch] (SubPatch). */
+const MAX_SUB_SAWS = 5;
+export class SubVoice extends Voice {
+    saws: StaticArray<Saw> = new StaticArray<Saw>(MAX_SUB_SAWS);
+    pulse: Pulse = new Pulse();
+    sub: Sine = new Sine();
+    lpL: SVF = new SVF();
+    lpR: SVF = new SVF();
+    amp: f32 = 0;
+    peak: bool = false;      // the attack has reached the top: decaying now
+    fenv: f32 = 1;
+    fCoef: f32 = 0;
+    aCoef: f32 = 0;
+    dCoef: f32 = 0;
+    noise: Noise;
+
+    constructor(setup: SynthSetup, patch: i32, seed: u32) {
+        super(setup, patch);
+        this.noise = new Noise(seed);
+        for (let i = 0; i < MAX_SUB_SAWS; i++) this.saws[i] = new Saw();
+    }
+
+    start(hz: f32, vol: f32): void {
+        const p = this.setup.sub[this.patch];
+        for (let i = 0; i < MAX_SUB_SAWS; i++) this.saws[i].phase = (this.noise.next() + 1.0) * 0.5;
+        this.pulse.phase = (this.noise.next() + 1.0) * 0.5;
+        this.sub.phase = 0;
+        this.amp = 0;
+        this.peak = false;
+        this.fenv = 1;
+        this.fCoef = decayCoef(p.envDecay);
+        this.aCoef = smoothCoef(Mathf.max(0.0005, p.attack));
+        this.dCoef = decayCoef(p.decay);
+        this.lpL.reset(); this.lpR.reset();
+    }
+
+    frame(hz: f32): void {
+        const p = this.setup.sub[this.patch];
+        // amp: up to 1 (time constant `attack`), then down towards `sustain`
+        if (!this.peak) {
+            this.amp += (1.02 - this.amp) * this.aCoef;
+            if (this.amp >= 1.0) { this.amp = 1.0; this.peak = true; }
+        } else {
+            this.amp = p.sustain + (this.amp - p.sustain) * this.dCoef;
+        }
+        this.fenv *= this.fCoef;
+        if ((this.t & 15) == 0) {
+            const fc = hz * (p.cutoff + p.envCutoff * this.fenv);
+            this.lpL.set(fc, p.resonance); this.lpR.set(fc, p.resonance);
+        }
+        const n = <i32>Mathf.min(<f32>MAX_SUB_SAWS, <f32>p.saws);
+        const det = semisToRatio(p.detuneCents * 0.01) - 1.0;
+        let l: f32 = 0, r: f32 = 0;
+        if (n > 0) {
+            const g: f32 = p.sawLevel * Mathf.sqrt(1.0 / <f32>n);
+            for (let i = 0; i < n; i++) {
+                const k: i32 = 2 * i - (n - 1);
+                const pos: f32 = n == 1 ? <f32>0.0 : <f32>k / <f32>(n - 1);
+                const y = this.saws[i].next(hz * (1.0 + det * pos)) * g;
+                const pan: f32 = (pos * p.spread + 1.0) * 0.7853982;
+                l += y * Mathf.cos(pan) * 1.4142136;
+                r += y * Mathf.sin(pan) * 1.4142136;
+            }
+        }
+        const c = this.pulse.next(hz, p.pulseWidth) * p.pulseLevel + this.sub.next(hz * 0.5) * p.subLevel;
+        l += c; r += c;
+        const e = this.amp * 0.3;
+        this.left = this.lpL.lp(l) * e;
+        this.right = this.lpR.lp(r) * e;
+    }
+}
+
+/**
+ * A single-cycle waveform played additively: its harmonics (measured from the
+ * waveform, SynthSetup.waveLevels / wavePhases) as sines at the full output
+ * rate, only those below Nyquist, so it never aliases the way a 32-byte loop
+ * through Paula does. An optional second copy, detuned, for width.
+ */
+export class WaveVoice extends Voice {
+    phase: f32 = 0;
+    phase2: f32 = 0;
+    noise: Noise;
+
+    constructor(setup: SynthSetup, patch: i32, seed: u32) {
+        super(setup, patch);
+        this.noise = new Noise(seed);
+    }
+
+    start(hz: f32, vol: f32): void {
+        this.phase = 0;
+        this.phase2 = (this.noise.next() + 1.0) * 0.5;
+    }
+
+    @inline wave(ph: f32, hz: f32): f32 {
+        const s = this.setup;
+        let y: f32 = 0;
+        for (let k = 1; k <= 16; k++) {
+            if (<f32>k * hz > SR * 0.45) break;
+            y += unchecked(s.waveLevels[k - 1]) * Mathf.sin(TWO_PI * <f32>k * ph + unchecked(s.wavePhases[k - 1]));
+        }
+        return y;
+    }
+
+    frame(hz: f32): void {
+        const s = this.setup;
+        const a = this.wave(this.phase, hz);
+        let p = this.phase + hz / SR; p -= Mathf.floor(p); this.phase = p;
+        if (s.waveDetuneCents != 0) {
+            const hz2 = hz * semisToRatio(s.waveDetuneCents * 0.01);
+            const b = this.wave(this.phase2, hz2);
+            let p2 = this.phase2 + hz2 / SR; p2 -= Mathf.floor(p2); this.phase2 = p2;
+            this.left = (a + b * 0.5) * 0.35;
+            this.right = (a * 0.5 + b) * 0.35;
+        } else {
+            this.left = a * 0.5;
+            this.right = a * 0.5;
+        }
+    }
+}
+
 /** Drums: one class, the patch picks the recipe. Pitch follows the period. */
 export class DrumVoice extends Voice {
     noise: Noise;
@@ -615,7 +1100,7 @@ export class DrumVoice extends Voice {
             this.m1.set(205 * r, 0.4);
             this.m2.set(320 * r, 0.2);
             this.m3.set(100 * r, 0.25);
-            this.bp.set(3200 * r, 0.5);
+            this.bp.set(this.setup.snareNoiseHz * r, 0.5);
             this.hp.set(500 * r, 0.7);
             this.lp.set(6000, 0.6);
             this.length = <i32>(0.26 / r * SR);
@@ -638,6 +1123,16 @@ export class DrumVoice extends Voice {
             this.lp.set(7000, 0.6);
             this.lp2.set(1500, 0.7);
             this.length = <i32>(0.25 / r * SR);
+        } else if (p == PATCH_CRASH) {
+            const s = this.setup;
+            this.ampCoef = decayCoef(s.crashDecay / r);
+            this.bodyCoef = decayCoef(0.08);              // the stick's hit, brighter
+            this.bp.set(s.crashHz * r, 0.5);
+            this.hp.set(2500 * r, 0.7);
+            this.lp.set(14000, 0.6);
+            this.lp2.set(s.crashHz * 1.6 * r, 0.9);
+            for (let i = 0; i < 6; i++) this.metal[i].phase = (this.noise.next() + 1.0) * 0.5;
+            this.length = <i32>(s.crashLength / r * SR);
         }
     }
 
@@ -693,9 +1188,24 @@ export class DrumVoice extends Voice {
             y = body * this.bodyEnv + n * 0.5 * this.ampEnv;
             this.ampEnv *= this.ampCoef;
             this.bodyEnv *= this.bodyCoef;
+        } else if (p == PATCH_CRASH) {
+            // the hihat's metal, lower and denser, and noise: a wash that rings
+            let m: f32 = 0;
+            m += this.metal[0].next(205.3 * 1.3 * r, 0.5);
+            m += this.metal[1].next(304.4 * 1.3 * r, 0.5);
+            m += this.metal[2].next(369.6 * 1.3 * r, 0.5);
+            m += this.metal[3].next(522.7 * 1.3 * r, 0.5);
+            m += this.metal[4].next(540.0 * 1.3 * r, 0.5);
+            m += this.metal[5].next(800.0 * 1.3 * r, 0.5);
+            const src = m * 0.25 + this.noise.next() * 0.7;
+            const wash = this.lp.lp(this.hp.hp(this.bp.bp(src)));
+            const hit = this.lp2.bp(src);
+            y = (wash * this.ampEnv + hit * this.bodyEnv * 0.8) * 1.3;
+            this.ampEnv *= this.ampCoef;
+            this.bodyEnv *= this.bodyCoef;
         }
         // the one-shot ends like the sample did, with a 10 ms fade
-        const fadeLen = <i32>(0.01 * SR);
+        const fadeLen = <i32>((p == PATCH_CRASH ? 0.3 : 0.01) * SR);
         if (t >= this.length) {
             const k: f32 = 1.0 - <f32>(t - this.length) / <f32>fadeLen;
             if (k <= 0) { this.active = false; y = 0; } else y *= k;
@@ -775,6 +1285,22 @@ export class ResynthDrumVoice extends Voice {
             this.frames = RS_REVSNARE_FRAMES; this.harmonics = RS_REVSNARE_HARMONICS; this.q = RS_REVSNARE_Q; this.seed = RS_REVSNARE_SEED;
             this.nb = RS_REVSNARE_BANDS; this.centres = RS_REVSNARE_CENTRES; this.noiseRaw = RS_REVSNARE_NOISE; this.noiseClean = RS_REVSNARE_CLEAN; this.noiseAir = RS_REVSNARE_AIR;
             this.rings = RS_REVSNARE_RINGS; this.tailFrom = RS_REVSNARE_TAIL_FROM; this.tailRates = RS_REVSNARE_TAIL; this.toneTailRates = RS_REVSNARE_TONE_TAIL; this.phase = RS_REVSNARE_PHASE; this.tone = RS_REVSNARE_TONE;
+        } else if (patch == PATCH_BI_KICK) {
+            this.frames = RS_BIKICK_FRAMES; this.harmonics = RS_BIKICK_HARMONICS; this.q = RS_BIKICK_Q; this.seed = RS_BIKICK_SEED;
+            this.nb = RS_BIKICK_BANDS; this.centres = RS_BIKICK_CENTRES; this.noiseRaw = RS_BIKICK_NOISE; this.noiseClean = RS_BIKICK_CLEAN; this.noiseAir = RS_BIKICK_AIR;
+            this.rings = RS_BIKICK_RINGS; this.tailFrom = RS_BIKICK_TAIL_FROM; this.tailRates = RS_BIKICK_TAIL; this.toneTailRates = RS_BIKICK_TONE_TAIL; this.phase = RS_BIKICK_PHASE; this.tone = RS_BIKICK_TONE;
+        } else if (patch == PATCH_BI_BOOM) {
+            this.frames = RS_BIBOOM_FRAMES; this.harmonics = RS_BIBOOM_HARMONICS; this.q = RS_BIBOOM_Q; this.seed = RS_BIBOOM_SEED;
+            this.nb = RS_BIBOOM_BANDS; this.centres = RS_BIBOOM_CENTRES; this.noiseRaw = RS_BIBOOM_NOISE; this.noiseClean = RS_BIBOOM_CLEAN; this.noiseAir = RS_BIBOOM_AIR;
+            this.rings = RS_BIBOOM_RINGS; this.tailFrom = RS_BIBOOM_TAIL_FROM; this.tailRates = RS_BIBOOM_TAIL; this.toneTailRates = RS_BIBOOM_TONE_TAIL; this.phase = RS_BIBOOM_PHASE; this.tone = RS_BIBOOM_TONE;
+        } else if (patch == PATCH_BI_PERC) {
+            this.frames = RS_BIPERC_FRAMES; this.harmonics = RS_BIPERC_HARMONICS; this.q = RS_BIPERC_Q; this.seed = RS_BIPERC_SEED;
+            this.nb = RS_BIPERC_BANDS; this.centres = RS_BIPERC_CENTRES; this.noiseRaw = RS_BIPERC_NOISE; this.noiseClean = RS_BIPERC_CLEAN; this.noiseAir = RS_BIPERC_AIR;
+            this.rings = RS_BIPERC_RINGS; this.tailFrom = RS_BIPERC_TAIL_FROM; this.tailRates = RS_BIPERC_TAIL; this.toneTailRates = RS_BIPERC_TONE_TAIL; this.phase = RS_BIPERC_PHASE; this.tone = RS_BIPERC_TONE;
+        } else if (patch == PATCH_BI_SNARE) {
+            this.frames = RS_BISNARE_FRAMES; this.harmonics = RS_BISNARE_HARMONICS; this.q = RS_BISNARE_Q; this.seed = RS_BISNARE_SEED;
+            this.nb = RS_BISNARE_BANDS; this.centres = RS_BISNARE_CENTRES; this.noiseRaw = RS_BISNARE_NOISE; this.noiseClean = RS_BISNARE_CLEAN; this.noiseAir = RS_BISNARE_AIR;
+            this.rings = RS_BISNARE_RINGS; this.tailFrom = RS_BISNARE_TAIL_FROM; this.tailRates = RS_BISNARE_TAIL; this.toneTailRates = RS_BISNARE_TONE_TAIL; this.phase = RS_BISNARE_PHASE; this.tone = RS_BISNARE_TONE;
         } else {
             this.frames = RS_KICK_FRAMES; this.harmonics = RS_KICK_HARMONICS; this.q = RS_KICK_Q; this.seed = RS_KICK_SEED;
             this.nb = RS_KICK_BANDS; this.rings = RS_KICK_RINGS; this.tailFrom = RS_KICK_TAIL_FROM;
@@ -807,7 +1333,7 @@ export class ResynthDrumVoice extends Voice {
 
     /** This hit's levels: the sample's, cleaned of its 8-bit noise and with air, as set. */
     makeLevels(): void {
-        const d = this.setup.drumsDenoise, a = this.setup.drumsAir;
+        const d = this.setup.drumsDenoise, a = this.setup.drumsAir * this.setup.airForPatch[this.patch];
         const n = this.frames * this.nb;
         if (this.levels.length == n && d == this.levelsDenoise && a == this.levelsAir) return;
         if (this.levels.length != n) this.levels = new StaticArray<f32>(n);
@@ -904,12 +1430,21 @@ export function makeVoice(setup: SynthSetup, p: i32, seed: u32): Voice {
     if (p == PATCH_STRINGS_MAJ) return new StringsVoice(setup, p, false, seed);
     if (p == PATCH_STRINGS_MIN) return new StringsVoice(setup, p, true, seed);
     if (p == PATCH_SYNTH || p == PATCH_SYNTH_HI) return new SynthVoice(setup, p, seed);
-    if (setup.drumsResynth) return new ResynthDrumVoice(setup, p, seed);
+    if (p == PATCH_CHORD) return new ChordVoice(setup, p, seed);
+    if (p == PATCH_PAD || p == PATCH_SQUARE || p == PATCH_SAW || p == PATCH_BASS) return new SubVoice(setup, p, seed);
+    if (p == PATCH_WAVE) return new WaveVoice(setup, p, seed);
+    if (p == PATCH_SAX) return new SaxVoice(setup, p);
+    if (p == PATCH_SLAPBASS) return new SlapBassVoice(setup, p);
+    if (p == PATCH_CRASH) return new DrumVoice(setup, p, seed);
+    if (p >= PATCH_BI_KICK && p <= PATCH_BI_SNARE) return new ResynthDrumVoice(setup, p, seed);
+    // the resynthesised drums exist for Sonic Dreams' samples only
+    if (setup.drumsResynth && p < SONIC_DREAMS_PATCHES) return new ResynthDrumVoice(setup, p, seed);
     return new DrumVoice(setup, p, seed);
 }
 
 function isDrum(p: i32): bool {
-    return p == PATCH_KICK || p == PATCH_HIHAT || p == PATCH_BOOGIE || p == PATCH_SNARE || p == PATCH_REVSNARE;
+    return p == PATCH_KICK || p == PATCH_HIHAT || p == PATCH_BOOGIE || p == PATCH_SNARE || p == PATCH_REVSNARE || p == PATCH_CRASH
+        || (p >= PATCH_BI_KICK && p <= PATCH_BI_SNARE);
 }
 
 /**
@@ -1027,6 +1562,11 @@ export class SynthChannel extends MidiChannel {
     bodyOut: StaticArray<f32> = new StaticArray<f32>(2);
     /** Stereo position of this channel, -1 (left) .. 1 (right). */
     position: f32 = 0;
+    // the last chord this channel voiced (MIDI notes, ascending), for voice leading
+    lastChord: StaticArray<f32> = new StaticArray<f32>(CHORD_NOTES);
+    hasLastChord: bool = false;
+    chordNotes: StaticArray<f32> = new StaticArray<f32>(CHORD_NOTES);
+    candidate: StaticArray<f32> = new StaticArray<f32>(CHORD_NOTES);
 
     constructor(engine: ProTrackerEngine, index: i32, setup: SynthSetup) {
         super(1, (channel: MidiChannel) => new DisplayVoice(channel));
@@ -1044,17 +1584,86 @@ export class SynthChannel extends MidiChannel {
     }
 
     controlchange(controller: u8, value: u8): void {
-        if ((controller >= 20 && controller < 40) || (controller >= 116 && controller <= 119)) {
+        if ((controller >= 20 && <i32>controller < 20 + NUM_CHANNELS * 5) || (controller >= 116 && controller <= 119)) {
             this.engine.controlchange(controller, value);
         } else {
             super.controlchange(controller, value);
         }
     }
 
+    /**
+     * Voice a triad on `root` (MIDI note) into chordNotes: of the close voicings
+     * (root position, first and second inversion, in any octave) whose centre is
+     * within setup.chordRange of the original's (the sample's root position on
+     * this note, so the register and the octave jumps the module wrote stay), the
+     * one whose notes move the least from this channel's last chord, plus
+     * setup.chordPull per semitone off the original centre so it does not drift.
+     */
+    voiceChord(root: f32, third: i32): void {
+        const s = this.setup;
+        const iv0: f32 = 0, iv1: f32 = <f32>third, iv2: f32 = 7;
+        const centre: f32 = root + (iv0 + iv1 + iv2) / 3.0;
+        let best: f32 = 1e9;
+        // root position first: with no last chord, or voice leading off, it wins
+        this.chordNotes[0] = root + iv0; this.chordNotes[1] = root + iv1; this.chordNotes[2] = root + iv2;
+        if (s.chordVoiceLeading && this.hasLastChord) {
+            for (let inv = 0; inv < 3; inv++) {
+                for (let oct = -2; oct <= 2; oct++) {
+                    const o: f32 = root + 12.0 * <f32>oct;
+                    const c = this.candidate;
+                    if (inv == 0) { c[0] = o + iv0; c[1] = o + iv1; c[2] = o + iv2; }
+                    else if (inv == 1) { c[0] = o + iv1; c[1] = o + iv2; c[2] = o + iv0 + 12.0; }
+                    else { c[0] = o + iv2; c[1] = o + iv0 + 12.0; c[2] = o + iv1 + 12.0; }
+                    const mid: f32 = (c[0] + c[1] + c[2]) / 3.0;
+                    const off: f32 = Mathf.abs(mid - centre);
+                    if (off > s.chordRange) continue;
+                    let cost: f32 = off * s.chordPull;
+                    for (let n = 0; n < CHORD_NOTES; n++) cost += Mathf.abs(c[n] - this.lastChord[n]);
+                    if (cost < best - 0.001) {
+                        best = cost;
+                        for (let n = 0; n < CHORD_NOTES; n++) this.chordNotes[n] = c[n];
+                    }
+                }
+            }
+        }
+        for (let n = 0; n < CHORD_NOTES; n++) this.lastChord[n] = this.chordNotes[n];
+        this.hasLastChord = true;
+    }
+
     trigger(sample: i32, vol: f32): void {
+        const patch = sample >= 0 ? this.setup.patchForSample[sample + 1] : PATCH_NONE;
+        if (patch == PATCH_CHORD) {
+            const third: i32 = this.setup.chordMinorForSample[sample + 1] ? 3 : 4;
+            const root = <f32>Mathf.round(69.0 + 12.0 * Mathf.log2(Mathf.max(this.hz, 1.0) / 440.0));
+            this.voiceChord(root, third);
+            // legato: the sounding chord moves to the new one, without a new attack
+            const cur = this.current;
+            if (this.setup.chordLegato[this.index] && cur !== null && cur.active && !cur.releasing && cur instanceof ChordVoice) {
+                for (let i = 0; i < this.voices2.length; i++) {
+                    if (this.voices2[i] !== cur) this.voices2[i].release();
+                }
+                const cv = cur as ChordVoice;
+                cv.third = third;
+                cv.voice(root, this.chordNotes, false);
+                cv.volTarget = vol;
+                this.paulaMode = false;
+                return;
+            }
+        }
+        // the sax plays legato: a new note on a sounding sax is tongued
+        if (patch == PATCH_SAX && this.setup.sax.legato) {
+            const cur = this.current;
+            if (cur !== null && cur.active && !cur.releasing && cur instanceof SaxVoice) {
+                for (let i = 0; i < this.voices2.length; i++) {
+                    if (this.voices2[i] !== cur) this.voices2[i].release();
+                }
+                (cur as SaxVoice).tongue(vol);
+                this.paulaMode = false;
+                return;
+            }
+        }
         // every sounding voice of this channel is cut, like Paula restarting
         for (let i = 0; i < this.voices2.length; i++) this.voices2[i].release();
-        const patch = sample >= 0 ? this.setup.patchForSample[sample + 1] : PATCH_NONE;
         if (patch == PATCH_NONE) {
             this.paulaMode = true;
             this.current = null;
@@ -1069,7 +1678,12 @@ export class SynthChannel extends MidiChannel {
             if (pick === null || v.fade < (pick as Voice).fade) pick = v;
         }
         const v = pick as Voice;
+        if (v instanceof ChordVoice) (v as ChordVoice).third = this.setup.chordMinorForSample[sample + 1] ? 3 : 4;
         v.trigger(this.hz, vol);
+        if (v instanceof ChordVoice) {
+            const root = <f32>Mathf.round(69.0 + 12.0 * Mathf.log2(Mathf.max(this.hz, 1.0) / 440.0));
+            (v as ChordVoice).voice(root, this.chordNotes, true);
+        }
         this.current = v;
     }
 

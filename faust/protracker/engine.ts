@@ -44,7 +44,7 @@
 // song compiler's millisecond rounding. Flow commands (Bxx, Dxx, E6x) are
 // resolved by the song runtime; the engine sees a linear stream of rows.
 //
-// Row encoding (all on MIDI channel 0):
+// Row encoding (all on MIDI channel 0), ch = 0 .. NUM_CHANNELS - 1:
 //   CC 20 + 5*ch + 0   note index 1..36 (C-1..B-3), 0 = no note
 //   CC 20 + 5*ch + 1   sample number 1..31, 0 = none
 //   CC 20 + 5*ch + 2   effect command 0..15
@@ -220,15 +220,23 @@ class Channel {
 
 const QUEUE_SIZE: i32 = 8;
 
+/**
+ * Tracker channels. The module's four are Paula's; a track may add more
+ * (song.js rows with more than four cells), played the same way: extra
+ * channels for parts sequenced in this remaster (sounds that were baked into
+ * a sample). Channels without notes stay silent and change nothing.
+ */
+export const NUM_CHANNELS: i32 = 8;
+
 export class ProTrackerEngine {
     mem: StaticArray<i8>;
     nullSample: i32;
     sampleInfo: StaticArray<i32>;  // per sample: offset, length (bytes), finetune, volume, loopstart (bytes), looplength (bytes)
 
-    paula: StaticArray<PaulaVoice> = new StaticArray<PaulaVoice>(4);
-    channels: StaticArray<Channel> = new StaticArray<Channel>(4);
-    /** Output of the four Paula voices for the current frame, -1..1. */
-    out: StaticArray<f32> = new StaticArray<f32>(4);
+    paula: StaticArray<PaulaVoice> = new StaticArray<PaulaVoice>(NUM_CHANNELS);
+    channels: StaticArray<Channel> = new StaticArray<Channel>(NUM_CHANNELS);
+    /** Output of the Paula voices for the current frame, -1..1. */
+    out: StaticArray<f32> = new StaticArray<f32>(NUM_CHANNELS);
 
     periodToDeltaDiv: f64 = PAULA_PAL_CLK / (SAMPLERATE as f64);
     interpolation: i32 = INTERP_LINEAR;
@@ -247,8 +255,8 @@ export class ProTrackerEngine {
     lpB1: f32 = 0;
     hpA0: f32 = 0;
     hpB1: f32 = 0;
-    lpState: StaticArray<f32> = new StaticArray<f32>(4);
-    hpState: StaticArray<f32> = new StaticArray<f32>(4);
+    lpState: StaticArray<f32> = new StaticArray<f32>(NUM_CHANNELS);
+    hpState: StaticArray<f32> = new StaticArray<f32>(NUM_CHANNELS);
 
     // replayer state
     speed: i32 = 6;
@@ -264,23 +272,23 @@ export class ProTrackerEngine {
     samplesLeft: f64 = 0;
     waiting: bool = true;     // no row available at the last row boundary
 
-    // row queue: 4 cells x (note, sample, cmd, param) per row
-    incoming: StaticArray<i32> = new StaticArray<i32>(16);
-    queue: StaticArray<i32> = new StaticArray<i32>(16 * QUEUE_SIZE);
+    // row queue: NUM_CHANNELS cells x (note, sample, cmd, param) per row
+    incoming: StaticArray<i32> = new StaticArray<i32>(NUM_CHANNELS * 4);
+    queue: StaticArray<i32> = new StaticArray<i32>(NUM_CHANNELS * 4 * QUEUE_SIZE);
     queueRead: i32 = 0;
     queueCount: i32 = 0;
     expectedSeq: i32 = 0;
     resyncBpm: i32 = 125;
     resyncSpeed: i32 = 6;
-    current: StaticArray<i32> = new StaticArray<i32>(16);
+    current: StaticArray<i32> = new StaticArray<i32>(NUM_CHANNELS * 4);
 
     // For synth voices (faust/synth): what Paula is told, per voice. The
     // replayer is unchanged; a synth reads the period (pitch, incl. vibrato,
     // portamento and arpeggio), the volume, and a counter that steps every
     // time DMA (re)starts a sample, with the sample number it started.
-    voicePeriod: StaticArray<i32> = new StaticArray<i32>(4);
-    triggerCount: StaticArray<i32> = new StaticArray<i32>(4);
-    triggerSample: StaticArray<i32> = new StaticArray<i32>(4);   // 0-based, -1 = none
+    voicePeriod: StaticArray<i32> = new StaticArray<i32>(NUM_CHANNELS);
+    triggerCount: StaticArray<i32> = new StaticArray<i32>(NUM_CHANNELS);
+    triggerSample: StaticArray<i32> = new StaticArray<i32>(NUM_CHANNELS);   // 0-based, -1 = none
 
     constructor(sampleData: StaticArray<i8>, sampleInfo: StaticArray<i32>) {
         const len = sampleData.length;
@@ -289,7 +297,7 @@ export class ProTrackerEngine {
         this.mem = mem;
         this.nullSample = len;
         this.sampleInfo = sampleInfo;
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < NUM_CHANNELS; i++) {
             this.paula[i] = new PaulaVoice();
             const ch = new Channel();
             ch.index = i;
@@ -350,7 +358,7 @@ export class ProTrackerEngine {
     // ---------------------------------------------------------------- input
 
     controlchange(cc: i32, value: i32): void {
-        if (cc >= 20 && cc < 40) {
+        if (cc >= 20 && cc < 20 + NUM_CHANNELS * 5) {
             const ch = (cc - 20) / 5;
             const field = (cc - 20) % 5;
             const base = ch * 4;
@@ -390,8 +398,8 @@ export class ProTrackerEngine {
             this.setTempo(this.resyncBpm);
         }
         this.expectedSeq = (seq + 1) & 127;
-        const w = ((this.queueRead + this.queueCount) % QUEUE_SIZE) * 16;
-        for (let i = 0; i < 16; i++) {
+        const w = ((this.queueRead + this.queueCount) % QUEUE_SIZE) * NUM_CHANNELS * 4;
+        for (let i = 0; i < NUM_CHANNELS * 4; i++) {
             this.queue[w + i] = this.incoming[i];
             this.incoming[i] = 0;
         }
@@ -400,8 +408,8 @@ export class ProTrackerEngine {
 
     popRow(): bool {
         if (this.queueCount == 0) return false;
-        const r = this.queueRead * 16;
-        for (let i = 0; i < 16; i++) this.current[i] = this.queue[r + i];
+        const r = this.queueRead * NUM_CHANNELS * 4;
+        for (let i = 0; i < NUM_CHANNELS * 4; i++) this.current[i] = this.queue[r + i];
         this.queueRead = (this.queueRead + 1) % QUEUE_SIZE;
         this.queueCount--;
         return true;
@@ -475,7 +483,7 @@ export class ProTrackerEngine {
     voiceVolume(ch: i32): f32 { return this.paula[ch].storedVol * 128.0; }
 
     dmacon(value: i32): void {
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < NUM_CHANNELS; i++) {
             if (value & (1 << i)) {
                 if (value & 0x8000) this.startDMA(i);
                 else this.paula[i].active = false;
@@ -514,7 +522,7 @@ export class ProTrackerEngine {
     }
 
     renderFrame(): void {
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < NUM_CHANNELS; i++) {
             const v = this.paula[i];
             let s: f32 = 0;
             if (v.active) {
@@ -895,7 +903,7 @@ export class ProTrackerEngine {
 
     setDMA(): void {
         this.dmacon(0x8000 | this.DMACONtemp);
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < NUM_CHANNELS; i++) {
             const ch = this.channels[i];
             this.audxdat(i, ch.n_loopstart);
             this.audxlen(i, ch.n_replen);
@@ -919,7 +927,7 @@ export class ProTrackerEngine {
                 }
                 this.tick = 0;
                 this.DMACONtemp = 0;
-                for (let i = 0; i < 4; i++) {
+                for (let i = 0; i < NUM_CHANNELS; i++) {
                     const ch = this.channels[i];
                     this.playVoice(ch, this.current);
                     this.setVoiceVolume(ch, ch.n_volume);
@@ -927,7 +935,7 @@ export class ProTrackerEngine {
                 this.setDMA();
             } else {
                 this.tick = 0;
-                for (let i = 0; i < 4; i++) this.checkEffects(this.channels[i]);
+                for (let i = 0; i < NUM_CHANNELS; i++) this.checkEffects(this.channels[i]);
             }
 
             if (this.pattDelTime > 0) {
@@ -936,7 +944,7 @@ export class ProTrackerEngine {
             }
             if (this.pattDelTime2 > 0) this.pattDelTime2--;
         } else {
-            for (let i = 0; i < 4; i++) this.checkEffects(this.channels[i]);
+            for (let i = 0; i < NUM_CHANNELS; i++) this.checkEffects(this.channels[i]);
         }
     }
 }
@@ -965,7 +973,7 @@ export class PaulaChannel extends MidiChannel {
     }
 
     controlchange(controller: u8, value: u8): void {
-        if ((controller >= 20 && controller < 40) || (controller >= 116 && controller <= 119)) {
+        if ((controller >= 20 && <i32>controller < 20 + NUM_CHANNELS * 5) || (controller >= 116 && controller <= 119)) {
             this.engine.controlchange(controller, value);
         } else {
             super.controlchange(controller, value);
