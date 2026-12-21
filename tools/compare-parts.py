@@ -20,7 +20,7 @@ from scipy.io import wavfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TRACK = 'beyond-imagination'
 SR = 44100
-REF = {'04': 261.63, '05': 65.41, '09': 523.25}     # Hz the sample sounds at C-2
+REF = {'04': 261.63, '05': 65.41, '09': 523.25, '0A': 261.63}     # Hz the sample sounds at C-2
 OUT = os.path.join(tempfile.gettempdir(), 'compare-parts')
 
 

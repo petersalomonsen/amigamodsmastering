@@ -107,15 +107,13 @@ export function initializeMidiSynth(): void {
     slap.compRatio = 10; slap.compThresh = 0;     // recorded through a fast compressor, as the sample was
     slap.compAttack = 0.0002; slap.compRelease = 0.03;
 
-    // ---- 0A: the waveform's 16 harmonics (level, phase), measured on its 32 bytes
-    const WAVE_LEVELS: StaticArray<f32> = [
-        0.7166, 0.3411, 0.1558, 0.0434, 0.0508, 0.0650, 0.0358, 0.0201,
-        0.0363, 0.0388, 0.0415, 0.0302, 0.0407, 0.0493, 0.0492, 0.0439];
-    const WAVE_PHASES: StaticArray<f32> = [
-        3.9427, 1.4236, 1.0664, 0.4940, -0.8265, -1.0399, -1.2482, 4.0301,
-        3.4940, 2.9532, 2.2358, 1.6001, 0.7969, 0.0089, -0.6412, 4.7124];
-    for (let k = 0; k < 16; k++) { setup.waveLevels[k] = WAVE_LEVELS[k]; setup.wavePhases[k] = WAVE_PHASES[k]; }
-    setup.waveDetuneCents = 0.0;
+    // ---- 0A: the chip wave, synthesized from its shape (fitted to the 32 bytes to -22 dB):
+    // silent, a drop to the bottom, a rise to the top, a fall to zero, silent; all its
+    // harmonics up to the 64th instead of the bytes' 16, and three copies for a fatter sound
+    const chip = setup.chip;
+    chip.drop = 0.1248; chip.hold = 0.0389; chip.peak = 0.5717; chip.end = 0.8329;
+    chip.harmonics = 64;
+    chip.unison = 3; chip.detuneCents = 7; chip.spread = 0.6;
 
     // ---- drums: rebuilt from the samples' measurements, at the note the module plays them at
     setup.drumsDenoise = 1.0;           // 0 = with the samples' 8-bit noise, 1 = without
@@ -149,7 +147,7 @@ export function initializeMidiSynth(): void {
     setup.gain[PATCH_BRASS] = 3.6;
     setup.gain[PATCH_LEAD] = 1.0;
     setup.gain[PATCH_SLAPBASS] = 1.3; // calibrated against the sample (tools/compare-models.py)
-    setup.gain[PATCH_WAVE] = 2.0;
+    setup.gain[PATCH_WAVE] = 2.27;
     setup.gain[PATCH_BI_KICK] = 1.38;   // calibrated against the samples (renders/beyond-imagination-drums.wav)
     setup.gain[PATCH_BI_BOOM] = 1.38;
     setup.gain[PATCH_BI_PERC] = 1.28;

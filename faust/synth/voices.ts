@@ -189,10 +189,8 @@ export class SynthSetup {
     slap: SlapParams = new SlapParams();
     brass: BrassParams = new BrassParams();
 
-    /** WaveVoice: the waveform's harmonics 1..16, level and phase (radians) */
-    waveLevels: StaticArray<f32> = new StaticArray<f32>(16);
-    wavePhases: StaticArray<f32> = new StaticArray<f32>(16);
-    waveDetuneCents: f32 = 0.0;       // a second copy, detuned, for width (0 = one oscillator)
+    /** WaveVoice: the chip wave's shape and how it is fattened */
+    chip: ChipParams = new ChipParams();
 
     // crash: metallic squares and noise, long decay
     crashDecay: f32 = 1.6;
@@ -1043,7 +1041,9 @@ export class BrassVoice extends Voice {
  * phases measured once per period through the attack and the loop, played additively
  * at the output rate. The time runs in periods of the note, so on every note the
  * attack and the loop's motion (its chorus) go as fast as the note, as when Paula
- * transposes the sample; harmonics above 0.45 x the rate are left out (no aliasing).
+ * transposes the sample. The loop is seamless (its motion measured as a smooth
+ * periodic curve), the 8-bit noise is left out, and the top end goes on past what the
+ * sample held; harmonics fade out below 0.45 x the rate (no aliasing).
  */
 export class ResynthLeadVoice extends Voice {
     pos: f32 = 0;           // periods into the sample
@@ -1067,19 +1067,21 @@ export class ResynthLeadVoice extends Voice {
         const p0 = LEAD_POS[k];
         const p1 = k + 1 < LEAD_FRAMES ? LEAD_POS[k + 1] : LEAD_LOOP_END;
         const fr: f32 = Mathf.max(0.0, Mathf.min(1.0, (this.pos - p0) / (p1 - p0)));
-        // the carrier's phase follows the position, so at the loop it jumps back as the sample's did
+        // the carrier's phase follows the position: the loop holds a whole number of its cycles,
+        // so it meets itself at the seam
         let c = LEAD_CARRIER * this.pos;
         c -= Mathf.floor(c);
         const zr = Mathf.cos(c * TWO_PI), zi = Mathf.sin(c * TWO_PI);
         let wr: f32 = zr, wi: f32 = zi;
         let y: f32 = 0;
-        const top = 0.45 * SR / Mathf.max(hz, 1.0);
+        const top: f32 = 0.45 * SR / Mathf.max(hz, 1.0);
         const a = k * LEAD_HARMONICS, b = next * LEAD_HARMONICS;
         for (let j = 0; j < LEAD_HARMONICS; j++) {
-            if (<f32>(j + 1) > top) break;
+            const g: f32 = Mathf.min(1.0, top - <f32>(j + 1));    // fades out over the last harmonic below the top
+            if (g <= 0) break;
             const re = LEAD_RE[a + j] + (LEAD_RE[b + j] - LEAD_RE[a + j]) * fr;
             const im = LEAD_IM[a + j] + (LEAD_IM[b + j] - LEAD_IM[a + j]) * fr;
-            y += re * wr - im * wi;
+            y += (re * wr - im * wi) * g;
             const t = wr * zr - wi * zi;
             wi = wr * zi + wi * zr;
             wr = t;
@@ -1170,14 +1172,56 @@ export class SubVoice extends Voice {
 }
 
 /**
- * A single-cycle waveform played additively: its harmonics (measured from the
- * waveform, SynthSetup.waveLevels / wavePhases) as sines at the full output
- * rate, only those below Nyquist, so it never aliases the way a 32-byte loop
- * through Paula does. An optional second copy, detuned, for width.
+ * The chip wave (0A), synthesized: the module's 32-byte wave is a simple shape,
+ * silent, then a drop to the bottom, a short hold, a rise (half a cosine) to the
+ * top and a fall (a quarter cosine) back to zero, silent again (ChipParams). Its
+ * harmonics are worked out from that shape once (as many as `harmonics`) and played
+ * additively, fading out below 0.45 x the rate: the full top end and no aliasing,
+ * where the 32 bytes held 16 harmonics. `unison` copies, detuned over
+ * +-detuneCents and spread in stereo, fatten it.
  */
+export class ChipParams {
+    drop: f32 = 0.1248;         // where it drops to the bottom (0..1 of the period)
+    hold: f32 = 0.0389;         // how long it stays there
+    peak: f32 = 0.5717;         // where the rise reaches the top
+    end: f32 = 0.8329;          // where the fall reaches zero
+    harmonics: i32 = 64;
+    unison: i32 = 3;            // 1..5
+    detuneCents: f32 = 7;
+    spread: f32 = 0.6;
+    // worked out from the shape: harmonic k's cosine and sine amplitudes
+    cosAmp: StaticArray<f32> = new StaticArray<f32>(64);
+    sinAmp: StaticArray<f32> = new StaticArray<f32>(64);
+    ready: bool = false;
+
+    shape(t: f32): f32 {
+        if (t < this.drop || t >= this.end) return 0;
+        if (t < this.drop + this.hold) return -1;
+        if (t < this.peak) return -Mathf.cos(3.1415927 * (t - this.drop - this.hold) / (this.peak - this.drop - this.hold));
+        return Mathf.cos(1.5707964 * (t - this.peak) / (this.end - this.peak));
+    }
+
+    /** The shape's Fourier series, by summing over 4096 points of one period. */
+    prepare(): void {
+        const N = 4096;
+        const n = min<i32>(64, this.harmonics);
+        for (let k = 1; k <= 64; k++) { this.cosAmp[k - 1] = 0; this.sinAmp[k - 1] = 0; }
+        for (let i = 0; i < N; i++) {
+            const t = (<f32>i + 0.5) / <f32>N;
+            const y = this.shape(t);
+            if (y == 0) continue;
+            for (let k = 1; k <= n; k++) {
+                const w = TWO_PI * <f32>k * t;
+                this.cosAmp[k - 1] += y * Mathf.cos(w) * (2.0 / <f32>N);
+                this.sinAmp[k - 1] += y * Mathf.sin(w) * (2.0 / <f32>N);
+            }
+        }
+        this.ready = true;
+    }
+}
+
 export class WaveVoice extends Voice {
-    phase: f32 = 0;
-    phase2: f32 = 0;
+    phases: StaticArray<f32> = new StaticArray<f32>(5);
     noise: Noise;
 
     constructor(setup: SynthSetup, patch: i32, seed: u32) {
@@ -1186,34 +1230,49 @@ export class WaveVoice extends Voice {
     }
 
     start(hz: f32, vol: f32): void {
-        this.phase = 0;
-        this.phase2 = (this.noise.next() + 1.0) * 0.5;
+        const c = this.setup.chip;
+        if (!c.ready) c.prepare();
+        this.phases[0] = 0;
+        for (let i = 1; i < 5; i++) this.phases[i] = (this.noise.next() + 1.0) * 0.5;
     }
 
+    /** One copy of the wave at phase ph (0..1). */
     @inline wave(ph: f32, hz: f32): f32 {
-        const s = this.setup;
+        const c = this.setup.chip;
+        const zr = Mathf.cos(TWO_PI * ph), zi = Mathf.sin(TWO_PI * ph);
+        let wr: f32 = zr, wi: f32 = zi;
         let y: f32 = 0;
-        for (let k = 1; k <= 16; k++) {
-            if (<f32>k * hz > SR * 0.45) break;
-            y += unchecked(s.waveLevels[k - 1]) * Mathf.sin(TWO_PI * <f32>k * ph + unchecked(s.wavePhases[k - 1]));
+        const top: f32 = 0.45 * SR / Mathf.max(hz, 1.0);
+        const n = min<i32>(64, c.harmonics);
+        for (let k = 0; k < n; k++) {
+            const g: f32 = Mathf.min(1.0, top - <f32>(k + 1));
+            if (g <= 0) break;
+            y += (unchecked(c.cosAmp[k]) * wr + unchecked(c.sinAmp[k]) * wi) * g;
+            const t = wr * zr - wi * zi;
+            wi = wr * zi + wi * zr;
+            wr = t;
         }
         return y;
     }
 
     frame(hz: f32): void {
-        const s = this.setup;
-        const a = this.wave(this.phase, hz);
-        let p = this.phase + hz / SR; p -= Mathf.floor(p); this.phase = p;
-        if (s.waveDetuneCents != 0) {
-            const hz2 = hz * semisToRatio(s.waveDetuneCents * 0.01);
-            const b = this.wave(this.phase2, hz2);
-            let p2 = this.phase2 + hz2 / SR; p2 -= Mathf.floor(p2); this.phase2 = p2;
-            this.left = (a + b * 0.5) * 0.35;
-            this.right = (a * 0.5 + b) * 0.35;
-        } else {
-            this.left = a * 0.5;
-            this.right = a * 0.5;
+        const c = this.setup.chip;
+        const u: i32 = max<i32>(1, min<i32>(5, c.unison));
+        const det = semisToRatio(c.detuneCents * 0.01) - 1.0;
+        const g: f32 = Mathf.sqrt(1.0 / <f32>u);
+        let l: f32 = 0, r: f32 = 0;
+        for (let i: i32 = 0; i < u; i++) {
+            const k: i32 = 2 * i - (u - 1);
+            const pos: f32 = u == 1 ? <f32>0.0 : <f32>k / <f32>(u - 1);
+            const f = hz * (1.0 + det * pos);
+            const y = this.wave(this.phases[i], f) * g;
+            let p = this.phases[i] + f / SR; p -= Mathf.floor(p); this.phases[i] = p;
+            const pan: f32 = (pos * c.spread + 1.0) * 0.7853982;
+            l += y * Mathf.cos(pan) * 1.4142136;
+            r += y * Mathf.sin(pan) * 1.4142136;
         }
+        this.left = l * 0.5;
+        this.right = r * 0.5;
     }
 }
 

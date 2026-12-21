@@ -251,16 +251,24 @@ columns, and 5-15 the chord pads (minor, major), soft pad, sax, slap bass, kick,
 kick, snare, synth lead, chip wave and percussion. They play through the same mix as
 in the song; the drums play at the module's pitch on middle C.
 
-**The lead: re-engineered.** The lead sample (09) is one 32-byte waveform (16
-harmonics) moving under a chorus-like modulation, its loop exactly one cycle of it.
-`tools/lead-resynth.py beyond-imagination 09` measures the level and phase of each
-harmonic once per period through the attack and the loop (rebuilt from them, the sample
-comes back to within -27 dB) and writes `faust/synth/leaddata-beyond-imagination.ts`:
-measurements, not the sample. `ResynthLeadVoice` plays them additively at the output
-rate, with the time running as fast as the note, as when Paula transposes the sample;
-so it is the original's sound, without its 8-bit noise, its period-rate steps or Paula's
-images. `BrassVoice` (a fat synth brass: five detuned saws, a sub, a filter snap and
+**The lead: re-engineered, without the Amiga's limits.** The lead sample (09) is one
+32-byte waveform (16 harmonics) moving under a chorus-like modulation.
+`tools/lead-resynth.py beyond-imagination 09` measures each harmonic's level and phase
+over time and writes `faust/synth/leaddata-beyond-imagination.ts` (measurements, not the
+sample). The loop holds exactly 86 cycles of the carrier, and each harmonic's motion
+over it is taken as a smooth periodic curve (its chorus sidebands), so the loop meets
+itself with no click, and the 8-bit noise is left out; the attack is measured cycle by
+cycle. Harmonics 17-32, on the slope of the sample's top ones and moving with them,
+give back the top end the sample's low rate cut off. `ResynthLeadVoice` plays them
+additively at the output rate, the time running as fast as the note, as when Paula
+transposes the sample. `BrassVoice` (a fat synth brass: five detuned saws, a sub, a filter snap and
 air) is there too: `PATCH_BRASS` for sample 09 in `synth.ts` plays it instead.
+
+**The chip wave, synthesized.** Sample 0A is a 32-byte single cycle of a simple shape:
+silent, a drop to the bottom, a rise to the top, a fall back to zero, silent again.
+`WaveVoice` generates that shape (`ChipParams`, fitted to the bytes) with all its
+harmonics up to the 64th, where the bytes held 16, and plays three copies a little
+detuned and spread in stereo to fatten it.
 
 **Drums.** The kick and boom samples (06, 07) each had a percussion figure recorded in
 after the drum. The drums are rebuilt from measurements of the samples
