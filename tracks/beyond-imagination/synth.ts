@@ -21,7 +21,7 @@ import { midichannels, Mastering } from '../mixes/globalimports';
 import { ProTrackerEngine, NUM_CHANNELS } from '../faust/protracker/engine';
 import { SAMPLE_INFO } from '../faust/protracker/samples/beyondimagination-info';
 import {
-    SynthSetup, SynthChannel, SubPatch, mixer, newLiveChannel,
+    SynthSetup, SynthChannel, SubPatch, mixer, newLiveChannel, ModernMix,
     BUS_PIANO, BUS_STRINGS, BUS_LEAD, BUS_KICK, BUS_SNARE, BUS_PERC, BUS_BASS, BUS_PAD,
     PATCH_CHORD, PATCH_PAD, PATCH_BRASS, PATCH_LEAD, PATCH_JUPITER, PATCH_WAVE, PATCH_SAX, PATCH_SLAPBASS,
     PATCH_BI_KICK, PATCH_BI_BOOM, PATCH_BI_PERC, PATCH_BI_SNARE, PATCH_KICK_FORMULA,
@@ -48,6 +48,11 @@ const KICK: i32 = PATCH_KICK_FORMULA;       // or PATCH_BI_KICK
 const BOOM: i32 = PATCH_BOOM_FORMULA;       // or PATCH_BI_BOOM
 const SNARE: i32 = PATCH_SNARE_FORMULA;     // or PATCH_BI_SNARE
 const PERC: i32 = PATCH_PERC_FORMULA;       // or PATCH_BI_PERC
+
+// The mix: true, a modern production of the same instruments (modernMix() below: hall and
+// room, two echoes, wideners, warmth, drum glue, ducking, a fuller master); false, the
+// plainer one, closer to the module
+const MODERN: bool = true;
 
 export function initializeMidiSynth(): void {
     // sample (as numbered in song.js) -> instrument
@@ -332,6 +337,61 @@ export function initializeMidiSynth(): void {
     mastering.compReleaseMs = 250.0;
     mastering.limiterReleaseMs = 120.0;
     // --- end mastering ---
+    if (MODERN) modernMix();
+}
+
+/** The modern mix: changes the plain mix set up above. */
+function modernMix(): void {
+    const m = new ModernMix();
+    mixer.modern = m;
+
+    // two spaces: a short room that holds the drums together, a long hall behind the rest
+    mixer.room.decay = 1.1; mixer.room.predelay = 10; mixer.room.damping = 5000;
+    m.hall.wet = 1.0; m.hall.decay = 3.6; m.hall.predelay = 40; m.hall.damping = 5000;
+
+    // two echoes, in time with the song (a row is 0.12 s): 3 rows and 8 rows
+    mixer.echo.time = 0.36; mixer.echo.feedback = 0.45;
+    m.slow.time = 0.96; m.slow.feedback = 0.35; m.slow.tone(3500, 300);
+    mixer.echoToReverb = 0.5; m.slowToHall = 0.6;
+
+    // the lead pushes echoes and hall down while it plays; they bloom when it pauses
+    m.wetDuck = 0.3;
+    // the drums compressed hard, under themselves
+    m.glue = 0.3; m.glueThreshold = 0.2;
+    // the whole mix: soft clipping (tape) and width above 250 Hz
+    m.warmth = 0.5; m.warmthDrive = 0.4;
+    m.width = 0.25;
+
+    const chords = mixer.buses[BUS_STRINGS];
+    chords.ensemble(0.5);
+    chords.width = 1.3; chords.duck = 0.25;
+    chords.airHz(2500); chords.air = 0.5;
+    chords.reverb = 0; chords.hall = 0.85; chords.delay = 0.12;
+
+    const pad = mixer.buses[BUS_PAD];           // the soft pad and the saxophone
+    pad.dimension = 0.4;
+    pad.reverb = 0; pad.hall = 0.9; pad.delay = 0.15; pad.slow = 0.2;
+
+    const lead = mixer.buses[BUS_LEAD];
+    lead.dimension = 0.45; lead.position = 0.1;
+    lead.reverb = 0.08; lead.hall = 0.75; lead.delay = 0.3; lead.slow = 0.15;
+
+    const wave = mixer.buses[BUS_PIANO];
+    wave.dimension = 0.5;
+    wave.reverb = 0; wave.hall = 0.7; wave.delay = 0.3; wave.slow = 0.1;
+
+    const bass = mixer.buses[BUS_BASS];
+    bass.warmth = 0.5; bass.dimension = 0.25; bass.duck = 0.2;
+    bass.reverb = 0.08;
+
+    mixer.buses[BUS_KICK].reverb = 0.08;
+    const snare = mixer.buses[BUS_SNARE];
+    snare.reverb = 0.5; snare.hall = 0.3;
+    const perc = mixer.buses[BUS_PERC];
+    perc.reverb = 0.25; perc.hall = 0.1; perc.delay = 0.2;
+
+    // --- mastering of the modern mix ---
+    mastering.gainDb = -7.6;
 }
 
 export function postprocess(): void {

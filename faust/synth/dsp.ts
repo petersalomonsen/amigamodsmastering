@@ -282,3 +282,58 @@ export class PingPong {
         this.right = outR;
     }
 }
+
+/** Soft clipping: x for small x, never past 1 (a tanh approximation). */
+@inline export function saturate(x: f32): f32 {
+    const c: f32 = Mathf.max(-3.0, Mathf.min(3.0, x));
+    return c * (27.0 + c * c) / (27.0 + 9.0 * c * c);
+}
+
+/**
+ * Warmth: soft clipping of what is below 5 kHz only, so that the harmonics it adds
+ * stay below the half sample rate (no aliasing), mixed in by amount. The larger
+ * drive, the lower the level it starts at.
+ */
+export class Warmth {
+    low: OnePole = new OnePole();
+    constructor() { this.low.setHz(5000); }
+    @inline next(x: f32, amount: f32, drive: f32): f32 {
+        const s = this.low.next(x);
+        return x + amount * (saturate(s * drive) / drive - s);
+    }
+}
+
+/**
+ * Stereo widener in the style of the Dimension D: two copies of the sound with their
+ * delays moving in opposite directions, each side getting one of them and a little of
+ * the other turned around. No audible wobble; what is below 250 Hz stays as it is.
+ */
+export class Dimension {
+    d: Delay = new Delay(<i32>(0.04 * SR));
+    low: OnePole = new OnePole();
+    ph: f32 = 0;
+    rate: f32 = 0.31;         // Hz
+    baseMs: f32 = 8.0;
+    depthMs: f32 = 1.7;
+    left: f32 = 0;
+    right: f32 = 0;
+    constructor() { this.low.setHz(250); }
+    process(l: f32, r: f32, mix: f32): void {
+        const m: f32 = (l + r) * 0.5;
+        this.d.write(m - this.low.next(m));
+        this.ph += this.rate / SR; if (this.ph >= 1.0) this.ph -= 1.0;
+        const s: f32 = Mathf.sin(TWO_PI * this.ph) * this.depthMs;
+        const ms: f32 = SR * 0.001;
+        const a = this.d.read((this.baseMs + s) * ms), b = this.d.read((this.baseMs * 1.45 - s) * ms);
+        this.left = l + mix * (a - 0.4 * b);
+        this.right = r + mix * (b - 0.4 * a);
+    }
+}
+
+/** How loud a signal is now: up in attack seconds, down in release seconds. */
+export class Follower {
+    y: f32 = 0;
+    up: f32 = 1; down: f32 = 1;
+    set(attack: f32, release: f32): void { this.up = 1.0 - Mathf.exp(-1.0 / (attack * SR)); this.down = 1.0 - Mathf.exp(-1.0 / (release * SR)); }
+    @inline next(x: f32): f32 { const a = Mathf.abs(x); this.y += (a - this.y) * (a > this.y ? this.up : this.down); return this.y; }
+}

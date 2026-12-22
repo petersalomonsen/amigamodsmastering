@@ -40,6 +40,7 @@ import {
 } from './drumdata-beyond-imagination';
 import {
     SR, TWO_PI, Noise, Saw, Pulse, Sine, SVF, OnePole, Mode, Peak, Ensemble, PingPong, Delay,
+    Warmth, Dimension, Follower,
     periodToSemis, semisToRatio, dbToGain, decayCoef, smoothCoef,
 } from './dsp';
 
@@ -2377,6 +2378,18 @@ export class Bus {
     reverb: f32 = 0;       // send to the reverb
     delay: f32 = 0;        // send to the echo
     chorus: Ensemble | null = null;
+    // only with a modern mix (Mixer.modern):
+    hall: f32 = 0;         // send to the long hall (reverb is then the short room)
+    slow: f32 = 0;         // send to the second, slower echo
+    dimension: f32 = 0;    // stereo widener
+    warmth: f32 = 0;       // soft clipping, 0..1
+    air: f32 = 0;          // treble lift (1 = +6 dB) above airHz(), 7 kHz if not set
+    duck: f32 = 0;         // how far the kick pushes it down, 0..1
+    widener: Dimension = new Dimension();
+    warmL: Warmth = new Warmth(); warmR: Warmth = new Warmth();
+    airL: OnePole = new OnePole(); airR: OnePole = new OnePole();
+
+    airHz(hz: f32): void { this.airL.setHz(hz); this.airR.setHz(hz); }
 
     /** Put an ensemble chorus on this bus (mix 0..1). */
     ensemble(mix: f32): Ensemble {
@@ -2384,6 +2397,38 @@ export class Bus {
         c.mix = mix;
         this.chorus = c;
         return c;
+    }
+}
+
+/**
+ * What a modern mix adds (mixer.modern = new ModernMix()): a long hall next to the
+ * short room, a second echo, warmth and width on the sum, and movement: the kick
+ * ducks the buses that ask for it (Bus.duck), and the lead ducks the echoes and the
+ * hall, which come up again when it pauses. The bass region stays out of the reverbs.
+ */
+export class ModernMix {
+    hall: Amigaroom = new Amigaroom();
+    slow: PingPong = new PingPong();
+    slowToHall: f32 = 0.4;
+    glue: f32 = 0;              // the drums, compressed hard, added under themselves (below 3 kHz: no hiss)
+    glueThreshold: f32 = 0.25;
+    warmth: f32 = 0;            // on the whole mix
+    warmthDrive: f32 = 0.35;
+    width: f32 = 0;             // more side above 250 Hz (0.25 = +1.9 dB)
+    wetDuck: f32 = 0;           // how far the lead pushes the echoes and the hall down
+    kick: Follower = new Follower();
+    lead: Follower = new Follower();
+    drums: Follower = new Follower();
+    cutL: OnePole = new OnePole(); cutR: OnePole = new OnePole();       // low cut of the hall
+    cut2L: OnePole = new OnePole(); cut2R: OnePole = new OnePole();     // and of the room
+    side: OnePole = new OnePole();
+    glueL: SVF = new SVF(); glueR: SVF = new SVF();
+    warmL: Warmth = new Warmth(); warmR: Warmth = new Warmth();
+    constructor() {
+        this.kick.set(0.004, 0.13); this.lead.set(0.02, 0.35); this.drums.set(0.004, 0.12);
+        this.cutL.setHz(250); this.cutR.setHz(250); this.cut2L.setHz(180); this.cut2R.setHz(180);
+        this.side.setHz(250);
+        this.glueL.set(3000, 0.7071); this.glueR.set(3000, 0.7071);
     }
 }
 
@@ -2400,12 +2445,76 @@ export class Mixer {
     echoToReverb: f32 = 0.35;
     /** true: only levels, no chorus, position, width, echo or reverb (instrument tests) */
     dry: bool = false;
+    /** set: the richer mix (ModernMix); null: chorus, echo and one reverb */
+    modern: ModernMix | null = null;
 
     constructor() {
-        for (let i = 0; i < NUM_BUSES; i++) this.buses[i] = new Bus();
+        for (let i = 0; i < NUM_BUSES; i++) {
+            const b = new Bus();
+            b.airHz(7000);
+            this.buses[i] = b;
+        }
+    }
+
+    processModern(m: ModernMix): void {
+        const kickBus = this.buses[BUS_KICK], leadBus = this.buses[BUS_LEAD];
+        const kick: f32 = Mathf.min(1.0, m.kick.next(kickBus.left + kickBus.right) * 0.9);
+        const leadOn: f32 = Mathf.min(1.0, m.lead.next(leadBus.left + leadBus.right) * 1.6);
+        let dl: f32 = 0, dr: f32 = 0, rl: f32 = 0, rr: f32 = 0, hl: f32 = 0, hr: f32 = 0;
+        let el: f32 = 0, er: f32 = 0, sl: f32 = 0, sr: f32 = 0, gl: f32 = 0, gr: f32 = 0;
+        for (let i = 0; i < NUM_BUSES; i++) {
+            const b = this.buses[i];
+            let l = b.left, r = b.right;
+            b.left = 0; b.right = 0;
+            if (b.warmth > 0) { l = b.warmL.next(l, b.warmth, 1.0); r = b.warmR.next(r, b.warmth, 1.0); }
+            const c = b.chorus;
+            if (c !== null) { c.process(l, r); l = c.left; r = c.right; }
+            if (b.dimension > 0) { const w = b.widener; w.process(l, r, b.dimension); l = w.left; r = w.right; }
+            if (b.air > 0) { l += b.air * (l - b.airL.next(l)); r += b.air * (r - b.airR.next(r)); }
+            const mid: f32 = (l + r) * 0.5;
+            const sd: f32 = (l - r) * 0.5 * b.width;
+            const pos = b.position;
+            const g: f32 = b.level * (1.0 - b.duck * kick);
+            l = (mid + sd) * (pos > 0 ? <f32>1.0 - pos : <f32>1.0) * g;
+            r = (mid - sd) * (pos < 0 ? <f32>1.0 + pos : <f32>1.0) * g;
+            dl += l; dr += r;
+            if (i == BUS_KICK || i == BUS_SNARE || i == BUS_HIHAT || i == BUS_PERC) { gl += l; gr += r; }
+            rl += l * b.reverb; rr += r * b.reverb;
+            hl += l * b.hall; hr += r * b.hall;
+            el += l * b.delay; er += r * b.delay;
+            sl += l * b.slow; sr += r * b.slow;
+        }
+        if (m.glue > 0) {
+            const e = m.drums.next(Mathf.max(Mathf.abs(gl), Mathf.abs(gr)));
+            // 4:1 above the threshold, made up to twice the level
+            const g: f32 = e > m.glueThreshold ? Mathf.pow(m.glueThreshold / e, 0.75) : <f32>1.0;
+            dl += m.glueL.lp(gl * g) * 2.0 * m.glue; dr += m.glueR.lp(gr * g) * 2.0 * m.glue;
+        }
+        const wet: f32 = 1.0 - m.wetDuck * leadOn;
+        const echo = this.echo, slow = m.slow;
+        echo.process(el, er); slow.process(sl, sr);
+        dl += (echo.left + slow.left) * wet; dr += (echo.right + slow.right) * wet;
+        hl += echo.left * this.echoToReverb + slow.left * m.slowToHall;
+        hr += echo.right * this.echoToReverb + slow.right * m.slowToHall;
+        hl -= m.cutL.next(hl); hr -= m.cutR.next(hr);
+        rl -= m.cut2L.next(rl); rr -= m.cut2R.next(rr);
+        const room = this.room, hall = m.hall;
+        room.process(rl, rr); hall.process(hl, hr);
+        dl += room.signal.left - rl + (hall.signal.left - hl) * wet;
+        dr += room.signal.right - rr + (hall.signal.right - hr) * wet;
+        if (m.warmth > 0) { dl = m.warmL.next(dl, m.warmth, m.warmthDrive); dr = m.warmR.next(dr, m.warmth, m.warmthDrive); }
+        if (m.width > 0) {
+            const side: f32 = (dl - dr) * 0.5;
+            const more: f32 = (side - m.side.next(side)) * m.width;
+            dl += more; dr -= more;
+        }
+        outputline.left += dl;
+        outputline.right += dr;
     }
 
     process(): void {
+        const modern = this.modern;
+        if (modern !== null && !this.dry) { this.processModern(modern); return; }
         let dl: f32 = 0, dr: f32 = 0, rl: f32 = 0, rr: f32 = 0, el: f32 = 0, er: f32 = 0;
         for (let i = 0; i < NUM_BUSES; i++) {
             const b = this.buses[i];

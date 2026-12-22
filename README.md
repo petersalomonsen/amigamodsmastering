@@ -275,6 +275,17 @@ silent, a drop to the bottom, a rise to the top, a fall back to zero, silent aga
 harmonics up to the 64th, where the bytes held 16, and plays three copies a little
 detuned and spread in stereo to fatten it.
 
+**The modern mix.** The same instruments and notes, with what the Amiga could not do
+(`modernMix()` in `synth.ts`, `ModernMix` in `faust/synth/voices.ts`): a short room for the
+drums and a 3.6 s hall for the rest, with the bass and kick kept out of the hall; two
+ping-pong echoes in time with the song (3 and 8 rows); an ensemble chorus on the chords and
+Dimension D style wideners; the kick ducks the chords and the bass, and the lead ducks the
+echoes and the hall, which bloom when it pauses; the drums compressed under themselves
+(below 3 kHz, so their noise does not come up as hiss); soft clipping on the bass and the
+sum; and more width above 250 Hz. Against the plain mix the reverb and echoes are about
+6 dB louder and the side signal 5 dB, with 0.8 LU lost in mono. `MODERN = false` in
+`synth.ts` plays the plain mix.
+
 **Drums.** The kick and boom samples (06, 07) each had a percussion figure recorded in
 after the drum. The drums are rebuilt from measurements of the samples
 (`tools/drum-resynth.py --kit beyond-imagination`, from the drum test in
