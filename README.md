@@ -259,10 +259,15 @@ sample). The loop holds exactly 86 cycles of the carrier, and each harmonic's mo
 over it is taken as a smooth periodic curve (its chorus sidebands), so the loop meets
 itself with no click, and the 8-bit noise is left out; the attack is measured cycle by
 cycle. Harmonics 17-32, on the slope of the sample's top ones and moving with them,
-give back the top end the sample's low rate cut off. `ResynthLeadVoice` plays them
-additively at the output rate, the time running as fast as the note, as when Paula
-transposes the sample. `BrassVoice` (a fat synth brass: five detuned saws, a sub, a filter snap and
-air) is there too: `PATCH_BRASS` for sample 09 in `synth.ts` plays it instead.
+give back the top end the sample's low rate cut off.
+`ResynthLeadVoice` plays them additively at the output rate, the time running as fast as
+the note, as when Paula transposes the sample.
+
+The song plays a formula instead: `PATCH_JUPITER`, a Jupiter-8 style brass (a saw and a
+narrow pulse 6 cents apart, through a four-pole low-pass that opens at the attack), tuned
+by ear and to the sample's harmonic balance (about 1.2 dB off). `LEAD` in `synth.ts`
+chooses: `PATCH_JUPITER`, `PATCH_LEAD` (the measured one above) or `PATCH_BRASS` (a fat
+synth brass: five detuned saws, a sub, a filter snap and air).
 
 **The chip wave, synthesized.** Sample 0A is a 32-byte single cycle of a simple shape:
 silent, a drop to the bottom, a rise to the top, a fall back to zero, silent again.
@@ -277,6 +282,13 @@ after the drum. The drums are rebuilt from measurements of the samples
 writes each hit that sounded in the module (not cut off by the channel's next note) as a
 note of a new sample 0B in a fifth column of `song.js`. The replayer takes up to eight
 columns (`NUM_CHANNELS` in `faust/protracker/engine.ts`); the module's four are first.
+
+The song plays the drums as formulas, with no measured tables: the samples turned out to be
+layered from the same few sounds. The kick is a swept sine, six resonances and a noise
+burst; the boom is that kick with a roll of four 147 Hz tom hits and noise; the snare is
+the kick again at 0.82 speed under a wash of noise, with the percussion hit in it. The
+noise is kept close to the samples' own bandwidth, as more top was heard as hiss. `KICK`,
+`BOOM`, `SNARE` and `PERC` in `synth.ts` switch each to its measured version (`PATCH_BI_*`).
 
 ```sh
 node tools/mod2song.mjs "modules/beyond imagination.mod" beyond-imagination --config=tracks/beyond-imagination/convert.json

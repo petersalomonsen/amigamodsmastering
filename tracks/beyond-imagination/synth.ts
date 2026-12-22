@@ -24,7 +24,8 @@ import {
     SynthSetup, SynthChannel, SubPatch, mixer, newLiveChannel,
     BUS_PIANO, BUS_STRINGS, BUS_LEAD, BUS_KICK, BUS_SNARE, BUS_PERC, BUS_BASS, BUS_PAD,
     PATCH_CHORD, PATCH_PAD, PATCH_BRASS, PATCH_LEAD, PATCH_JUPITER, PATCH_WAVE, PATCH_SAX, PATCH_SLAPBASS,
-    PATCH_BI_KICK, PATCH_BI_BOOM, PATCH_BI_PERC, PATCH_BI_SNARE,
+    PATCH_BI_KICK, PATCH_BI_BOOM, PATCH_BI_PERC, PATCH_BI_SNARE, PATCH_KICK_FORMULA,
+    PATCH_BOOM_FORMULA, PATCH_SNARE_FORMULA, PATCH_PERC_FORMULA,
 } from '../faust/synth/voices';
 
 // no sample data: the replayer runs the module's logic on the sample headers
@@ -41,6 +42,13 @@ const POSITION: StaticArray<f32> = [-0.6, 0.6, 0.6, -0.6, 0, 0, 0, 0];
 //   PATCH_BRASS    a fat synth brass
 const LEAD: i32 = PATCH_JUPITER;
 
+// The drums, in the song and on the live keyboard: the formulas (PATCH_*_FORMULA, set
+// up below), or, to compare, rebuilt from the samples' measurements (PATCH_BI_*)
+const KICK: i32 = PATCH_KICK_FORMULA;       // or PATCH_BI_KICK
+const BOOM: i32 = PATCH_BOOM_FORMULA;       // or PATCH_BI_BOOM
+const SNARE: i32 = PATCH_SNARE_FORMULA;     // or PATCH_BI_SNARE
+const PERC: i32 = PATCH_PERC_FORMULA;       // or PATCH_BI_PERC
+
 export function initializeMidiSynth(): void {
     // sample (as numbered in song.js) -> instrument
     setup.patchForSample[0x01] = PATCH_CHORD;    // C minor chord
@@ -49,12 +57,12 @@ export function initializeMidiSynth(): void {
     setup.patchForSample[0x03] = PATCH_PAD;      // soft pad, slow swell
     setup.patchForSample[0x04] = PATCH_SAX;       // the intro's lead: a saxophone (physical model)
     setup.patchForSample[0x05] = PATCH_SLAPBASS;  // slap bass (physical model)
-    setup.patchForSample[0x06] = PATCH_BI_KICK;    // the kick (the percussion after it: 0B)
-    setup.patchForSample[0x07] = PATCH_BI_BOOM;    // a long low boom (the percussion after it: 0B)
-    setup.patchForSample[0x08] = PATCH_BI_SNARE;   // noise snare
+    setup.patchForSample[0x06] = KICK;             // the kick (the percussion after it: 0B): see KICK above
+    setup.patchForSample[0x07] = BOOM;             // a long low boom (the percussion after it: 0B)
+    setup.patchForSample[0x08] = SNARE;            // noise snare
     setup.patchForSample[0x09] = LEAD;           // the lead, in the song and on the keyboard: see LEAD above
     setup.patchForSample[0x0A] = PATCH_WAVE;     // the 32-byte single-cycle wave
-    setup.patchForSample[0x0B] = PATCH_BI_PERC;    // the percussion figure, sequenced (column 5)
+    setup.patchForSample[0x0B] = PERC;             // the percussion figure, sequenced (column 5)
 
     // ---- the chords
     setup.chordVoiceLeading = true;     // false: root position moved in parallel, as the samples did
@@ -123,11 +131,13 @@ export function initializeMidiSynth(): void {
 
     // ---- the Jupiter-8 style brass (PATCH_JUPITER), fitted to the lead sample
     const jup = setup.jupiter;
-    jup.sawLevel = 0.53; jup.pulseLevel = 0.5; jup.pulseWidth = 0.460;   // VCO 1 saw, VCO 2 narrow pulse
+    jup.sawLevel = 0.51; jup.pulseLevel = 0.36; jup.pulseWidth = 0.052;   // VCO 1 saw, VCO 2 pulse
     jup.detuneCents = 6;                       // VCO 2 above: a slow beat
-    jup.cutoff = 22; jup.keytrack = 1.0; jup.q = 0.99;   // x the note, at the sustain (12: as dark as the sample, 16: a little brighter)
+    jup.cutoff = 60; jup.keytrack = 1.0; jup.q = 0.96;   // x the note, at the sustain
     jup.envOct = 3.0; jup.envTime = 0.010;      // the filter opens from 3 octaves down: the swell
     jup.attack = 0.005;
+    // the earlier tuning, a nearly square pulse and a darker filter: uncomment to compare
+    // jup.sawLevel = 0.53; jup.pulseLevel = 0.5; jup.pulseWidth = 0.460; jup.cutoff = 22; jup.q = 0.99;   // and gain[PATCH_JUPITER] below: 5.75
 
     // ---- drums: rebuilt from the samples' measurements, at the note the module plays them at
     setup.drumsDenoise = 1.0;           // 0 = with the samples' 8-bit noise, 1 = without
@@ -140,6 +150,45 @@ export function initializeMidiSynth(): void {
     setup.airForPatch[PATCH_BI_SNARE] = 0.5;
     setup.drumsTail = 1.0;              // 1 = ring out naturally, 0 = stop where the sample did
     setup.drumAt(PATCH_BI_KICK, 428);   // C-2
+    setup.drumAt(PATCH_KICK_FORMULA, 428);
+    setup.drumAt(PATCH_BOOM_FORMULA, 428);
+    setup.drumAt(PATCH_PERC_FORMULA, 428);
+    setup.drumAt(PATCH_SNARE_FORMULA, 214);
+
+    // ---- the formula kick (PATCH_KICK_FORMULA), fitted to the kick sample
+    const kick = setup.kick;
+    kick.startHz = 290; kick.midHz = 86.3; kick.endHz = 59.5;       // the pitch: a fast drop, then on down as it dies
+    kick.sweep = 0.009;                                             // how fast it drops (time constant, s)
+    kick.fadeIn = 0.0094; kick.hold = 0.0445; kick.decay = 0.0138;  // the tone's envelope (s)
+    kick.tone = 0.95; kick.drive = 0.3;                             // its level, and soft clipping
+    kick.ring = 1.0;                                                // the percussion hit layered on the kick
+    kick.click = 2.0; kick.clickDecay = 0.007;                      // the noise burst at the start
+    kick.hiss = 0.13; kick.hissDecay = 0.06;                        // the hiss under it, x the click
+    kick.clickLow = 900;  kick.clickHigh = 7000;                    // the burst's low cut; the top of both (the sample stopped at 4 kHz)
+    kick.seed = 17;                                                 // which burst of noise
+
+    // ---- the percussion hit: a noise burst and six resonances
+    const hit = setup.perc;
+    hit.ring = 1.0; hit.ringDecay = 1.0;                          // the resonances: level and length, x measured
+    hit.click = 0.75; hit.clickDecay = 0.0136;                    // the noise burst
+    hit.hiss = 0.12; hit.hissDecay = 0.05;                        // the hiss under it
+    hit.clickLow = 3500; hit.clickHigh = 5500;     // (higher: more hiss; the sample stopped at 4 kHz)
+
+    // ---- the boom kick: the kick above, a roll of tom hits and noise
+    const boom = setup.boom;
+    boom.kick = 0.9;
+    boom.tom = 1.0; boom.tomHz = 147; boom.tomAttack = 0.013; boom.tomDecay = 0.074;
+    boom.noise = 0.7; boom.noiseAttack = 0.03; boom.noiseDecay = 0.2; boom.burst = 0.7;
+    boom.noiseLow = 600; boom.noiseHigh = 9000;
+
+    // ---- the snare: the kick above, slowed down, under a long wash of noise
+    const snare = setup.snare;
+    snare.kick = 1.0; snare.speed = 0.82;
+    snare.burst = 1.2; snare.burstDecay = 0.012;                    // the noise at the very start
+    snare.noise = 0.9; snare.noiseFrom = 0.084; snare.noiseAttack = 0.015;  // the wash swells in ...
+    snare.noiseHold = 0.40; snare.noiseDecay = 0.30;                // ... and dies away from here
+    snare.noiseLow = 3000; snare.noiseBody = 0.3; snare.noiseHigh = 7000;   // (higher: more hiss; the sample stopped at 8 kHz)
+    snare.perc = 1.1;                                               // the percussion hit in it
     setup.drumAt(PATCH_BI_BOOM, 428);
     setup.drumAt(PATCH_BI_PERC, 428);
     setup.drumAt(PATCH_BI_SNARE, 214);  // C-3
@@ -161,13 +210,17 @@ export function initializeMidiSynth(): void {
     setup.gain[PATCH_SAX] = 4.85;      // calibrated against the sample (tools/compare-models.py)
     setup.gain[PATCH_BRASS] = 3.6;
     setup.gain[PATCH_LEAD] = 1.0;
-    setup.gain[PATCH_JUPITER] = 5.75;
+    setup.gain[PATCH_JUPITER] = 6.16;
     setup.gain[PATCH_SLAPBASS] = 1.3; // calibrated against the sample (tools/compare-models.py)
     setup.gain[PATCH_WAVE] = 2.27;
     setup.gain[PATCH_BI_KICK] = 1.38;   // calibrated against the samples (renders/beyond-imagination-drums.wav)
+    setup.gain[PATCH_KICK_FORMULA] = 1.94;   // matched to PATCH_BI_KICK
     setup.gain[PATCH_BI_BOOM] = 1.38;
     setup.gain[PATCH_BI_PERC] = 1.28;
     setup.gain[PATCH_BI_SNARE] = 1.38;
+    setup.gain[PATCH_BOOM_FORMULA] = 2.02;    // each matched to its PATCH_BI_ version
+    setup.gain[PATCH_SNARE_FORMULA] = 2.2;
+    setup.gain[PATCH_PERC_FORMULA] = 2.1;
 
     // ---- how long a note takes to fade when the channel plays the next one
     setup.release[PATCH_CHORD] = 0.15;
@@ -179,9 +232,13 @@ export function initializeMidiSynth(): void {
     setup.release[PATCH_SLAPBASS] = 0.06;
     setup.release[PATCH_WAVE] = 0.05;
     setup.release[PATCH_BI_KICK] = 0.03;
+    setup.release[PATCH_KICK_FORMULA] = 0.03;
     setup.release[PATCH_BI_BOOM] = 0.05;    // the module cuts it with the next note: as there, quickly
     setup.release[PATCH_BI_PERC] = 0.2;
     setup.release[PATCH_BI_SNARE] = 0.4;
+    setup.release[PATCH_BOOM_FORMULA] = 0.05;
+    setup.release[PATCH_SNARE_FORMULA] = 0.4;
+    setup.release[PATCH_PERC_FORMULA] = 0.2;
 
     // the module's four channels, and the remaster's percussion column (song.js column 5)
     const TRACKER_CHANNELS = 5;
@@ -196,8 +253,8 @@ export function initializeMidiSynth(): void {
     // ---- the instruments to play live from a MIDI keyboard: MIDI channels 5..15, one
     // per instrument, in the order of addInstrument() in song.js (convert.json
     // "instruments", after the tracker columns). They play into the same buses as in the song.
-    const LIVE: StaticArray<i32> = [PATCH_CHORD, PATCH_CHORD, PATCH_PAD, PATCH_SAX, PATCH_SLAPBASS, PATCH_BI_KICK,
-        PATCH_BI_BOOM, PATCH_BI_SNARE, LEAD, PATCH_WAVE, PATCH_BI_PERC];
+    const LIVE: StaticArray<i32> = [PATCH_CHORD, PATCH_CHORD, PATCH_PAD, PATCH_SAX, PATCH_SLAPBASS, KICK,
+        BOOM, SNARE, LEAD, PATCH_WAVE, PERC];
     const LIVE_POLYPHONY: StaticArray<i32> = [4, 4, 6, 2, 2, 2, 2, 2, 6, 6, 4];
     for (let i = 0; i < LIVE.length; i++) {
         const live = newLiveChannel(setup, LIVE[i], LIVE_POLYPHONY[i], i == 0);   // the first chord pad is minor
@@ -216,9 +273,13 @@ export function initializeMidiSynth(): void {
     setup.busForPatch[PATCH_SLAPBASS] = BUS_BASS;
     setup.busForPatch[PATCH_WAVE] = BUS_PIANO;      // (the bus's name is Sonic Dreams'; here: the wave voice)
     setup.busForPatch[PATCH_BI_KICK] = BUS_KICK;
+    setup.busForPatch[PATCH_KICK_FORMULA] = BUS_KICK;
     setup.busForPatch[PATCH_BI_BOOM] = BUS_KICK;
     setup.busForPatch[PATCH_BI_PERC] = BUS_PERC;
     setup.busForPatch[PATCH_BI_SNARE] = BUS_SNARE;
+    setup.busForPatch[PATCH_BOOM_FORMULA] = BUS_KICK;
+    setup.busForPatch[PATCH_PERC_FORMULA] = BUS_PERC;
+    setup.busForPatch[PATCH_SNARE_FORMULA] = BUS_SNARE;
 
     const chords = mixer.buses[BUS_STRINGS];
     chords.ensemble(0.4);

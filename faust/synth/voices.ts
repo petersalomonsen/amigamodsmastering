@@ -75,7 +75,11 @@ export const PATCH_SLAPBASS: i32 = 23;
 export const PATCH_BRASS: i32 = 24;     // fat synth brass (BrassVoice, SynthSetup.brass)
 export const PATCH_LEAD: i32 = 25;      // the lead sample re-engineered as harmonics over time (ResynthLeadVoice)
 export const PATCH_JUPITER: i32 = 26;   // analogue brass, Jupiter-8 style, fitted to the lead sample (JupiterVoice)
-export const NUM_PATCHES: i32 = 27;
+export const PATCH_KICK_FORMULA: i32 = 27; // a drum-machine kick, fitted to the kick sample (FormulaKickVoice)
+export const PATCH_BOOM_FORMULA: i32 = 28;  // that kick, a tom roll and noise (FormulaBoomVoice)
+export const PATCH_SNARE_FORMULA: i32 = 29; // that kick, slowed down, under a wash of noise (FormulaSnareVoice)
+export const PATCH_PERC_FORMULA: i32 = 30;  // a noise burst and six resonances (FormulaPercVoice)
+export const NUM_PATCHES: i32 = 31;
 /** The patches Sonic Dreams uses (its live instruments are 1 .. this - 1). */
 export const SONIC_DREAMS_PATCHES: i32 = 11;
 
@@ -194,6 +198,12 @@ export class SynthSetup {
     chip: ChipParams = new ChipParams();
     /** JupiterVoice: two oscillators, a 4-pole low-pass that opens at the attack */
     jupiter: JupiterParams = new JupiterParams();
+    /** FormulaKickVoice: a sine that drops, the percussion's ring and a noise click */
+    kick: KickParams = new KickParams();
+    /** the other formula drums; boom and snare are layered from kick and perc */
+    perc: PercParams = new PercParams();
+    boom: BoomParams = new BoomParams();
+    snare: SnareParams = new SnareParams();
 
     // crash: metallic squares and noise, long decay
     crashDecay: f32 = 1.6;
@@ -1156,6 +1166,288 @@ export class JupiterVoice extends Voice {
     }
 }
 
+/**
+ * The kick of Beyond Imagination (sample 06) as a formula. The sample is a drum
+ * machine's kick with a hit of the percussion layered on it, and so is this:
+ *  - the tone: a sine that drops fast from startHz to midHz (time constant sweep),
+ *    holds, and falls on to endHz as it dies away. Its pitch and level follow the
+ *    sample's waveform (to -17 dB, 10-80 ms); drive clips it softly;
+ *  - the ring: the percussion's six resonances (KICK_RING_*), level ring;
+ *  - the click: a burst of noise from clickLow up, with a quieter hiss of all
+ *    frequencies that lasts longer under it, both up to clickHigh: the sample
+ *    stopped at 4 kHz.
+ * Every hit starts the noise from the same seed, so all hits are the same. hz is
+ * the transposition (1 at the module's note).
+ */
+const KICK_RINGS: i32 = 6;
+const KICK_RING_HZ: StaticArray<f32> = [506, 1055, 1565, 2315, 3082, 3850];
+const KICK_RING_LEVEL: StaticArray<f32> = [0.208, 0.014, 0.136, 0.160, 0.076, 0.016];
+const KICK_RING_DECAY: StaticArray<f32> = [0.032, 0.040, 0.012, 0.015, 0.060, 0.015];
+
+export class KickParams {
+    startHz: f32 = 290;
+    midHz: f32 = 86.3;
+    endHz: f32 = 59.5;
+    sweep: f32 = 0.009;         // startHz -> midHz, time constant (s)
+    fadeIn: f32 = 0.0094;       // the tone swells in under the click (s)
+    hold: f32 = 0.0445;         // full level until here (s) ...
+    decay: f32 = 0.0138;        // ... then dies away, time constant (s)
+    tone: f32 = 0.95;
+    drive: f32 = 0.3;           // soft clipping (0: a clean sine)
+    ring: f32 = 1.0;            // the percussion layer, x its measured level
+    click: f32 = 2.0;
+    clickDecay: f32 = 0.007;
+    hiss: f32 = 0.13;           // under the click, x its level
+    hissDecay: f32 = 0.06;
+    clickLow: f32 = 900;
+    clickHigh: f32 = 7000;
+    seed: i32 = 17;             // which burst of noise: each has its own colour
+}
+
+/** The kick's sound, at a speed: pitch and time together, as when Paula transposes. */
+class KickSound {
+    speed: f32 = 1;
+    ph: f32 = 0; n: i32 = 0;
+    sw: f32 = 1; drop: f32 = 1; amp: f32 = 1; camp: f32 = 1; hamp: f32 = 1;
+    swK: f32 = 0; dropK: f32 = 0; aK: f32 = 0; cK: f32 = 0; hK: f32 = 0;   // per-frame multipliers
+    rph: StaticArray<f32> = new StaticArray<f32>(KICK_RINGS);
+    ramp: StaticArray<f32> = new StaticArray<f32>(KICK_RINGS);
+    rK: StaticArray<f32> = new StaticArray<f32>(KICK_RINGS);
+    noise: Noise = new Noise(77);
+    hp: SVF = new SVF(); lp: SVF = new SVF();
+    start(k: KickParams, speed: f32): void {
+        this.speed = speed;
+        this.ph = 0.22; this.n = 0;                 // the sample's phase
+        this.sw = 1; this.drop = 1; this.amp = 1; this.camp = 1; this.hamp = 1;
+        this.swK = 1.0 - smoothCoef(k.sweep / speed); this.dropK = 1.0 - smoothCoef(0.012 / speed);
+        this.aK = 1.0 - smoothCoef(k.decay / speed);
+        this.cK = 1.0 - smoothCoef(k.clickDecay / speed); this.hK = 1.0 - smoothCoef(k.hissDecay / speed);
+        for (let i = 0; i < KICK_RINGS; i++) {
+            this.rph[i] = 0; this.ramp[i] = KICK_RING_LEVEL[i]; this.rK[i] = 1.0 - smoothCoef(KICK_RING_DECAY[i] / speed);
+        }
+        this.noise.s = <u32>max<i32>(1, k.seed) * 2654435761;
+        this.hp.reset(); this.lp.reset();
+        this.hp.set(k.clickLow * speed, 0.7071); this.lp.set(k.clickHigh * speed, 0.7071);
+    }
+    @inline private softclip(x: f32): f32 { const e = Mathf.exp(2.0 * x); return (e - 1.0) / (e + 1.0); }
+    next(k: KickParams): f32 {
+        const hz = this.speed;
+        const at: f32 = <f32>this.n * hz / SR;      // seconds into the sound
+        // the tone
+        const f = k.endHz + (k.midHz - k.endHz) * this.drop + (k.startHz - k.midHz) * this.sw;
+        this.sw *= this.swK;
+        if (at > k.hold) { this.amp *= this.aK; this.drop *= this.dropK; }
+        const u: f32 = at / Mathf.max(k.fadeIn, 0.0001);
+        const swell: f32 = u > 4.0 ? <f32>1.0 : 1.0 - Mathf.exp(0.0 - u * u);
+        const d = Mathf.max(k.drive, 0.01);
+        let y: f32 = this.softclip(d * this.amp * swell * Mathf.sin(TWO_PI * this.ph)) / this.softclip(d) * k.tone;
+        let p = this.ph + f * hz / SR; p -= Mathf.floor(p); this.ph = p;
+        // the percussion's resonances
+        for (let i = 0; i < KICK_RINGS; i++) {
+            const a: f32 = i == 0 ? swell : <f32>1.0;       // the lowest swells in with the tone
+            y += Mathf.sin(TWO_PI * this.rph[i]) * this.ramp[i] * k.ring * a;
+            this.ramp[i] *= this.rK[i];
+            let q = this.rph[i] + KICK_RING_HZ[i] * hz / SR; q -= Mathf.floor(q); this.rph[i] = q;
+        }
+        // the click and its hiss
+        const z = this.noise.next();
+        y += this.lp.lp(this.hp.hp(z) * this.camp + z * k.hiss * this.hamp) * k.click;
+        this.camp *= this.cK; this.hamp *= this.hK;
+        this.n++;
+        return y * 0.5;
+    }
+}
+
+export class FormulaKickVoice extends Voice {
+    kick: KickSound = new KickSound();
+    constructor(setup: SynthSetup, patch: i32) { super(setup, patch); }
+    start(hz: f32, vol: f32): void { this.kick.start(this.setup.kick, hz); }
+    frame(hz: f32): void { const y = this.kick.next(this.setup.kick); this.left = y; this.right = y; }
+}
+
+/**
+ * The percussion hit (sample 0B, recorded into 06, 07 and 08): a burst of noise with
+ * a hiss under it, and six resonances. Fitted to the two hits in sample 06: 3.2 dB
+ * rms in third octaves every 3 ms, where the two hits differ by 3.5 dB.
+ */
+const PERC_RING_HZ: StaticArray<f32> = [505, 1055, 1565, 2315, 3082, 3850];
+const PERC_RING_LEVEL: StaticArray<f32> = [0.214, 0.123, 0.193, 0.175, 0.206, 0.077];
+const PERC_RING_DECAY: StaticArray<f32> = [0.032, 0.024, 0.018, 0.031, 0.035, 0.041];
+
+export class PercParams {
+    ring: f32 = 1.0;            // the resonances, x their measured levels
+    ringDecay: f32 = 1.0;       // x their measured times
+    click: f32 = 0.75;
+    clickDecay: f32 = 0.0136;
+    hiss: f32 = 0.12;           // under the click, x its level
+    hissDecay: f32 = 0.05;
+    clickLow: f32 = 3500;
+    clickHigh: f32 = 5500;
+    seed: i32 = 5;
+}
+
+class PercSound {
+    speed: f32 = 1;
+    rph: StaticArray<f32> = new StaticArray<f32>(6);
+    ramp: StaticArray<f32> = new StaticArray<f32>(6);
+    rK: StaticArray<f32> = new StaticArray<f32>(6);
+    camp: f32 = 1; hamp: f32 = 1; cK: f32 = 0; hK: f32 = 0;
+    noise: Noise = new Noise(5);
+    hp: SVF = new SVF(); lp: SVF = new SVF();
+    start(k: PercParams, speed: f32): void {
+        this.speed = speed;
+        for (let i = 0; i < 6; i++) {
+            this.rph[i] = 0; this.ramp[i] = PERC_RING_LEVEL[i];
+            this.rK[i] = 1.0 - smoothCoef(PERC_RING_DECAY[i] * k.ringDecay / speed);
+        }
+        this.camp = 1; this.hamp = 1;
+        this.cK = 1.0 - smoothCoef(k.clickDecay / speed); this.hK = 1.0 - smoothCoef(k.hissDecay / speed);
+        this.noise.s = <u32>max<i32>(1, k.seed) * 2654435761;
+        this.hp.reset(); this.lp.reset();
+        this.hp.set(k.clickLow * speed, 0.7071); this.lp.set(k.clickHigh * speed, 0.7071);
+    }
+    next(k: PercParams): f32 {
+        let y: f32 = 0;
+        for (let i = 0; i < 6; i++) {
+            y += Mathf.sin(TWO_PI * this.rph[i]) * this.ramp[i] * k.ring;
+            this.ramp[i] *= this.rK[i];
+            let q = this.rph[i] + PERC_RING_HZ[i] * this.speed / SR; q -= Mathf.floor(q); this.rph[i] = q;
+        }
+        const z = this.noise.next();
+        y += this.lp.lp(this.hp.hp(z) * this.camp + z * k.hiss * this.hamp) * k.click;
+        this.camp *= this.cK; this.hamp *= this.hK;
+        return y * 0.5;
+    }
+}
+
+export class FormulaPercVoice extends Voice {
+    perc: PercSound = new PercSound();
+    constructor(setup: SynthSetup, patch: i32) { super(setup, patch); }
+    start(hz: f32, vol: f32): void { this.perc.start(this.setup.perc, hz); }
+    frame(hz: f32): void { const y = this.perc.next(this.setup.perc); this.left = y; this.right = y; }
+}
+
+/** A wash of noise: silent until from, swelling in, held until until, dying away (s). */
+class NoiseWash {
+    noise: Noise = new Noise(9);
+    hp: SVF = new SVF(); lp: SVF = new SVF();
+    env: f32 = 0; aK: f32 = 0; dK: f32 = 0;
+    start(seed: u32, attack: f32, decay: f32, low: f32, high: f32): void {
+        this.noise.s = seed; this.env = 0;
+        this.aK = smoothCoef(Mathf.max(attack, 0.0002)); this.dK = 1.0 - smoothCoef(Mathf.max(decay, 0.001));
+        this.hp.reset(); this.lp.reset(); this.hp.set(low, 0.7071); this.lp.set(high, 0.7071);
+    }
+    @inline next(at: f32, from: f32, until: f32, body: f32 = 0): f32 {
+        if (at >= from) { if (at < until) this.env += (1.0 - this.env) * this.aK; else this.env *= this.dK; }
+        const z = this.noise.next();        // (minus: the high-pass turns the phase around below its corner)
+        return this.lp.lp(this.hp.hp(z) - z * body) * this.env;
+    }
+}
+
+/**
+ * The boom kick (sample 07): the kick (it is the same one: correlation 0.92), a roll
+ * of tom hits at tomHz (BOOM_TOM_*: when, how loud, phase; fitted to the waveform with
+ * the kick taken out) and noise that swells in and dies away, with two bursts in it.
+ */
+const BOOM_TOM_AT: StaticArray<f32> = [0.0085, 0.0366, 0.0874, 0.2251];
+const BOOM_TOM_LEVEL: StaticArray<f32> = [0.56, 0.97, 1.56, 0.86];
+const BOOM_TOM_PHASE: StaticArray<f32> = [0.704, 0.330, 0.426, 0.423];
+
+export class BoomParams {
+    kick: f32 = 0.9;
+    tom: f32 = 1.0;             // the roll, x its measured level
+    tomHz: f32 = 147;
+    tomAttack: f32 = 0.013;
+    tomDecay: f32 = 0.074;
+    noise: f32 = 0.7;
+    noiseAttack: f32 = 0.03;
+    noiseDecay: f32 = 0.2;
+    noiseLow: f32 = 600;
+    noiseHigh: f32 = 9000;
+    burst: f32 = 0.7;           // the two bursts, re the noise
+}
+
+export class FormulaBoomVoice extends Voice {
+    kick: KickSound = new KickSound();
+    wash: NoiseWash = new NoiseWash();
+    n: i32 = 0; burst: f32 = 0;
+    constructor(setup: SynthSetup, patch: i32) { super(setup, patch); }
+    start(hz: f32, vol: f32): void {
+        const b = this.setup.boom;
+        this.n = 0; this.burst = 0;
+        this.wash.start(4021, b.noiseAttack / hz, b.noiseDecay / hz, b.noiseLow * hz, b.noiseHigh * hz);
+    }
+    frame(hz: f32): void {
+        const b = this.setup.boom;
+        const at: f32 = <f32>this.n * hz / SR, dt: f32 = hz / SR;
+        let y: f32 = 0;
+        if (this.n == <i32>(0.0032 * SR / hz)) this.kick.start(this.setup.kick, hz);
+        if (at > 0.0033) y += this.kick.next(this.setup.kick) * 2.0 * b.kick;
+        for (let i = 0; i < 4; i++) {
+            const s: f32 = at - BOOM_TOM_AT[i];
+            if (s <= 0 || s > b.tomDecay * 9.0) continue;
+            let c = b.tomHz * s + BOOM_TOM_PHASE[i]; c -= Mathf.floor(c);
+            y += Mathf.sin(TWO_PI * c) * BOOM_TOM_LEVEL[i] * b.tom * Mathf.exp(0.0 - s / b.tomDecay) * (1.0 - Mathf.exp(0.0 - s / b.tomAttack));
+        }
+        if ((at >= 0.060 && at - dt < 0.060) || (at >= 0.085 && at - dt < 0.085)) this.burst = 1;
+        y += this.wash.next(at, 0.012, 0.1) * b.noise * (1.0 + b.burst * this.burst);
+        this.burst *= 1.0 - dt * 100.0;
+        this.n++;
+        y *= 0.5;
+        this.left = y; this.right = y;
+    }
+}
+
+/**
+ * The snare (sample 08): the same kick again, at 0.82 of its speed (correlation 0.99),
+ * under a burst and then a long wash of noise, with the percussion hit in it, slowed
+ * down alike.
+ */
+export class SnareParams {
+    kick: f32 = 1.0;
+    speed: f32 = 0.82;          // of the kick and the percussion in it
+    burst: f32 = 1.2;           // the noise at the very start ...
+    burstDecay: f32 = 0.012;
+    noise: f32 = 0.9;           // ... and the wash
+    noiseFrom: f32 = 0.084;     // where it swells in (s)
+    noiseAttack: f32 = 0.015;
+    noiseHold: f32 = 0.40;      // where it starts to die away (s)
+    noiseDecay: f32 = 0.30;
+    noiseLow: f32 = 3000;
+    noiseBody: f32 = 0.3;       // noise of all frequencies in the wash, re its top
+    noiseHigh: f32 = 7000;      // (the sample stopped at 8 kHz)
+    perc: f32 = 1.1;
+}
+
+export class FormulaSnareVoice extends Voice {
+    kick: KickSound = new KickSound();
+    perc: PercSound = new PercSound();
+    wash: NoiseWash = new NoiseWash();
+    first: NoiseWash = new NoiseWash();
+    n: i32 = 0;
+    constructor(setup: SynthSetup, patch: i32) { super(setup, patch); }
+    start(hz: f32, vol: f32): void {
+        const b = this.setup.snare;
+        this.n = 0;
+        this.first.start(733, 0.0005, b.burstDecay / hz, 1500.0 * hz, b.noiseHigh * hz);
+        this.wash.start(9176, b.noiseAttack / hz, b.noiseDecay / hz, b.noiseLow * hz, b.noiseHigh * hz);
+    }
+    frame(hz: f32): void {
+        const b = this.setup.snare;
+        const at: f32 = <f32>this.n * hz / SR;
+        let y: f32 = 0;
+        if (this.n == <i32>(0.0111 * SR / hz)) this.kick.start(this.setup.kick, b.speed * hz);
+        if (at > 0.0112) y += this.kick.next(this.setup.kick) * 2.0 * b.kick;
+        if (this.n == <i32>(0.3035 * SR / hz)) this.perc.start(this.setup.perc, b.speed * hz);
+        if (at > 0.3036) y += this.perc.next(this.setup.perc) * 2.0 * b.perc;
+        y += this.first.next(at, 0.0, 0.012) * b.burst;
+        y += this.wash.next(at, b.noiseFrom, b.noiseHold, b.noiseBody) * b.noise;
+        this.n++;
+        y *= 0.5;
+        this.left = y; this.right = y;
+    }
+}
+
 /** A subtractive synth voice; the recipe is SynthSetup.sub[patch] (SubPatch). */
 const MAX_SUB_SAWS = 5;
 export class SubVoice extends Voice {
@@ -1732,6 +2024,10 @@ export function makeVoice(setup: SynthSetup, p: i32, seed: u32): Voice {
     if (p == PATCH_BRASS) return new BrassVoice(setup, p, seed);
     if (p == PATCH_LEAD) return new ResynthLeadVoice(setup, p);
     if (p == PATCH_JUPITER) return new JupiterVoice(setup, p, seed);
+    if (p == PATCH_KICK_FORMULA) return new FormulaKickVoice(setup, p);
+    if (p == PATCH_BOOM_FORMULA) return new FormulaBoomVoice(setup, p);
+    if (p == PATCH_SNARE_FORMULA) return new FormulaSnareVoice(setup, p);
+    if (p == PATCH_PERC_FORMULA) return new FormulaPercVoice(setup, p);
     if (p == PATCH_SLAPBASS) return new SlapBassVoice(setup, p);
     if (p == PATCH_CRASH) return new DrumVoice(setup, p, seed);
     if (p >= PATCH_BI_KICK && p <= PATCH_BI_SNARE) return new ResynthDrumVoice(setup, p, seed);
@@ -1742,7 +2038,7 @@ export function makeVoice(setup: SynthSetup, p: i32, seed: u32): Voice {
 
 function isDrum(p: i32): bool {
     return p == PATCH_KICK || p == PATCH_HIHAT || p == PATCH_BOOGIE || p == PATCH_SNARE || p == PATCH_REVSNARE || p == PATCH_CRASH
-        || (p >= PATCH_BI_KICK && p <= PATCH_BI_SNARE);
+        || (p >= PATCH_BI_KICK && p <= PATCH_BI_SNARE) || (p >= PATCH_KICK_FORMULA && p <= PATCH_PERC_FORMULA);
 }
 
 /**
