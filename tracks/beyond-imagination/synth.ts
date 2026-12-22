@@ -7,10 +7,10 @@
 //
 // The chords: samples 01 and 02 were whole chords (C minor and C major,
 // C4 Eb4/E4 G4), one recording transposed for every chord. Here each chord
-// note is its own oscillators, and the chord is voiced by voice leading: the
-// inversion whose notes move the least from the channel's last chord, within
-// the register the module wrote (so its octave jumps stay). See ChordVoice and
-// SynthChannel.voiceChord. synth-samples.ts is the song on the original samples.
+// note is its own oscillators, in the shape the module played: root position, moved
+// in parallel, which its riffs are written for. (setup.chordVoiceLeading picks the
+// nearest inversions instead; in this song that turned the riffs' tunes around and
+// made the changes sound like slides.) See ChordVoice. synth-samples.ts is the song on the original samples.
 //
 // The drums are rebuilt from measurements of the module's drum samples
 // (tools/drum-resynth.py --kit beyond-imagination). Samples 06 and 07 had a
@@ -54,6 +54,10 @@ const PERC: i32 = PATCH_PERC_FORMULA;       // or PATCH_BI_PERC
 // plainer one, closer to the module
 const MODERN: bool = true;
 
+// When another instrument takes a channel, the module cut the last sound off dead. true:
+// the note stops there too, but with a soft release, like a note-off; false: cut
+const NOTE_OFF: bool = true;
+
 export function initializeMidiSynth(): void {
     // sample (as numbered in song.js) -> instrument
     setup.patchForSample[0x01] = PATCH_CHORD;    // C minor chord
@@ -70,13 +74,12 @@ export function initializeMidiSynth(): void {
     setup.patchForSample[0x0B] = PERC;             // the percussion figure, sequenced (column 5)
 
     // ---- the chords
-    setup.chordVoiceLeading = true;     // false: root position moved in parallel, as the samples did
+    setup.chordVoiceLeading = false;    // root position moved in parallel, as in the module; true: the nearest inversion
     setup.chordRange = 6.0;             // how far (semitones) the voicing may move from the module's register
     setup.chordPull = 0.25;             // keeps the voicing near the module's register
-    // channel 3 holds long pad chords: tied, the shared notes keep sounding. The
-    // other channels play rhythmic stabs, every one attacked
-    setup.chordLegato[3] = true;
-    setup.chordGlide = 0.04;
+    // every chord is attacked at its own pitch, as in the module, and the last one fades
+    // out at its own (no sliding from chord to chord: setup.chordLegato would)
+    setup.tailKeepsPitch = true;
     setup.chordDetuneCents = 6.0;
     setup.chordCutoff = 8.5;
     setup.chordResonance = 0.7;
@@ -226,6 +229,21 @@ export function initializeMidiSynth(): void {
     setup.gain[PATCH_BOOM_FORMULA] = 2.02;    // each matched to its PATCH_BI_ version
     setup.gain[PATCH_SNARE_FORMULA] = 2.2;
     setup.gain[PATCH_PERC_FORMULA] = 2.1;
+
+    // ---- note-off: how long a note takes to fade (s, to -60 dB) when another instrument
+    // takes its channel. It does not hold on: the module's rests stay rests
+    if (NOTE_OFF) {
+        setup.ring[PATCH_CHORD] = 0.3;
+        setup.ring[PATCH_PAD] = 0.5;
+        setup.ring[PATCH_SAX] = 0.2;
+        setup.ring[LEAD] = 0.25;
+        setup.ring[PATCH_WAVE] = 0.25;
+        setup.ring[PATCH_SLAPBASS] = 0.15;
+        setup.ring[KICK] = 0.15;
+        setup.ring[BOOM] = 0.25;
+        setup.ring[SNARE] = 0.5;
+        setup.ring[PERC] = 0.2;
+    }
 
     // ---- how long a note takes to fade when the channel plays the next one
     setup.release[PATCH_CHORD] = 0.15;

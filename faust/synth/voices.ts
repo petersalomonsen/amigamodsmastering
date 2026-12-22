@@ -188,6 +188,18 @@ export class SynthSetup {
     chordCutoff: f32 = 6.0;           // x the voicing's middle note
     chordResonance: f32 = 0.7;
     chordAttack: f32 = 0.006;
+    /** true: a note fading out keeps its own pitch; false: it follows the channel to the next note's (Sonic Dreams) */
+    tailKeepsPitch: bool = false;
+    /**
+     * One line per instrument: the module shared a channel between instruments, each
+     * cutting the last one off. ring[patch] > 0: when another instrument takes its
+     * channel, a note of this patch rings on instead, at its own pitch and volume, dying
+     * away by 60 dB in that many seconds, until the instrument's next note on any channel
+     * (so it never overlaps itself). 0: it is cut, as in the module.
+     */
+    ring: StaticArray<f32> = new StaticArray<f32>(NUM_PATCHES);
+    /** per patch: how many notes it has played, on all channels */
+    notesPlayed: StaticArray<i32> = new StaticArray<i32>(NUM_PATCHES);
 
     /** the recipes of the subtractive patches (SubVoice), per patch */
     sub: StaticArray<SubPatch> = new StaticArray<SubPatch>(NUM_PATCHES);
@@ -253,12 +265,15 @@ export class SubPatch {
 export abstract class Voice {
     active: bool = false;
     releasing: bool = false;
+    ringing: bool = false;  // releasing, but slowly: see SynthSetup.ring
+    ringNote: i32 = 0;      // notesPlayed when it began to
     patch: i32 = 0;
     vol: f32 = 0;           // smoothed Paula volume, 0..1
     volTarget: f32 = 0;
     fade: f32 = 1;          // release fade, 1 -> 0
     fadeCoef: f32 = 0.999;
     t: i32 = 0;             // frames since the note started
+    hz: f32 = 0;            // the pitch it played last (SynthChannel)
     left: f32 = 0;
     right: f32 = 0;
     setup: SynthSetup;
@@ -268,6 +283,7 @@ export abstract class Voice {
     trigger(hz: f32, vol: f32): void {
         this.active = true;
         this.releasing = false;
+        this.ringing = false;
         this.fade = 1;
         this.t = 0;
         this.vol = vol;
@@ -276,10 +292,22 @@ export abstract class Voice {
     }
 
     release(): void {
-        if (!this.active || this.releasing) return;
+        if (!this.active || (this.releasing && !this.ringing)) return;
         this.releasing = true;
+        this.ringing = false;
         this.fadeCoef = decayCoef(this.setup.release[this.patch]);
         this.stop();
+    }
+
+    /** Another instrument takes the channel: ring on (SynthSetup.ring), or be cut. */
+    giveWay(): void {
+        const t60 = this.setup.ring[this.patch];
+        if (t60 <= 0) { this.release(); return; }
+        if (!this.active || this.releasing) return;
+        this.releasing = true;
+        this.ringing = true;
+        this.ringNote = this.setup.notesPlayed[this.patch];
+        this.fadeCoef = decayCoef(t60);
     }
 
     /** Render one frame into left/right (before volume and gain). */
@@ -2266,7 +2294,12 @@ export class SynthChannel extends MidiChannel {
             }
         }
         // every sounding voice of this channel is cut, like Paula restarting
-        for (let i = 0; i < this.voices2.length; i++) this.voices2[i].release();
+        // (or, with a ring time, gives way to another instrument and rings on)
+        for (let i = 0; i < this.voices2.length; i++) {
+            const v = this.voices2[i];
+            if (v.patch == patch) v.release(); else v.giveWay();
+        }
+        this.setup.notesPlayed[patch]++;
         if (patch == PATCH_NONE) {
             this.paulaMode = true;
             this.current = null;
@@ -2325,7 +2358,9 @@ export class SynthChannel extends MidiChannel {
             const v = this.voices2[k];
             if (!v.active) continue;
             if (v === this.current) v.volTarget = vol;
-            else if (vol < v.volTarget) v.volTarget = vol;
+            else if (v.ringing) {
+                if (s.notesPlayed[v.patch] != v.ringNote) v.release();     // its instrument plays on
+            } else if (vol < v.volTarget) v.volTarget = vol;
         }
 
         // the voices go to their instruments' mix buses (Mixer), at the channel's
@@ -2336,7 +2371,8 @@ export class SynthChannel extends MidiChannel {
         for (let k = 0; k < this.voices2.length; k++) {
             const v = this.voices2[k];
             if (!v.active) continue;
-            v.render(this.hz, this.volSmooth);
+            if (!v.releasing || !s.tailKeepsPitch) v.hz = this.hz;
+            v.render(v.hz, this.volSmooth);
             if (v.patch == PATCH_PIANO) { pl += v.left; pr += v.right; continue; }
             const bus = buses[s.busForPatch[v.patch]];
             bus.left += v.left * g;

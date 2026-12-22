@@ -216,10 +216,16 @@ names were a scroller, so `song.js` names the samples after what they are
 
 **Chords.** Samples 01 and 02 are chords (minor, major) recorded into one sample, so
 on the Amiga a chord moved up the keyboard in parallel, all its notes resampled
-together. Here each note of the chord is its own voice at the full output rate, and
-`SynthChannel.voiceChord` picks for each new chord the inversion and octave closest to
-the last one (voice leading), within a range of the written chord. On the pad channel
-the notes that stay are held and the others glide.
+together. Here each note of the chord is its own voice at the full output rate. The chords
+keep the module's shape (root position, moved in parallel), which its riffs are written
+for; every chord is attacked at its own pitch, and the last one fades out at its own.
+`setup.chordVoiceLeading = true` lets `SynthChannel.voiceChord` pick the inversion closest
+to the last chord instead: smoother pads, but it changes the tune of the riffs.
+
+**Note-offs instead of cuts.** With four channels, the module alternated each of them
+between instruments to sound like more, and every change cut the last sound off dead. The
+notes still stop there, so the rests stay rests, but with a short release, like a note-off
+(`setup.ring`, seconds per instrument). `NOTE_OFF = false` in `synth.ts` cuts them.
 
 **Saxophone and slap bass: physical models in Faust.** The intro's lead (04) is a
 saxophone sample and the bass (05) a slap bass. `faust/sax.dsp` blows a reed into a
