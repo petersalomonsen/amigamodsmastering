@@ -170,9 +170,30 @@ note, ringing on into the reverb. `song-original.js` keeps the module as written
 | `tools/render.mjs` | offline render and loudness report through the app's own toolchain (`--auto` masters); warns about samples without a patch |
 | `tools/instrument-test.mjs`, `tools/compare.py` | the instrument calibration: every sample on its own, synth against sample |
 | `tools/remove-echoes.mjs` | takes hand-written echoes out of a `song.js` |
-| `shaders/shader_starfield.glsl` | the visuals: a 3D starfield, the camera flying in and out, panning and rolling; repeats every 8 s |
+| `shaders/shader_designer_demo.glsl` | Sonic Dreams' visuals: a recreation of the demo, see [The demo](#the-demo) |
+| `tools/video.mjs` | renders the visuals to video: a Spotify Canvas loop, a promo video with the music, stills |
+| `shaders/shader_starfield.glsl` | Beyond Imagination's visuals (and the cover's): a 3D starfield, the camera flying in and out, panning and rolling; repeats every 8 s |
 | `artwork/cover.png`, `tools/cover.mjs` | the cover (3000×3000): the piano part in the app's song editor over the starfield, neon title (`node tools/cover.mjs`, with the app's dev server running) |
 | `tools/drum-resynth.py`, `faust/synth/drumdata.ts` | measures the drum samples (from the instrument test's sample render) and writes the parameters the drum voice plays |
+
+## The demo
+
+`shaders/shader_designer_demo.glsl` recreates the demo *Sonic Dreams* was made for:
+[*Designer*](https://demozoo.org/productions/88615/) by Pure Metal Coders, Amega Party 1991.
+**Code and graphics: Designer. Graphics: Ramjet. Music: Peter Salomonsen.** It is made with
+Designer's permission, and everything is drawn anew by formulas at full resolution: no code
+or graphics from the original are in it, and its titles and texts are left out.
+
+The scenes follow the original's and change with the music: stars and a pen of blue light;
+solids turning in the blue grid room with a yellow lamp around them, a new one every pattern;
+the city by the water with fireworks on the beat, and the credits; the ball on the wireframe
+table, landing on the kick and then the snare; and the bubbles. New are the reflections, the lighting,
+the depth and the light effects. It fits any format, landscape or upright.
+
+```sh
+node tools/video.mjs canvas                                   # renders/sonic-dreams-canvas.mp4: 1080x1920, a silent 7.7 s loop with the credits
+node tools/video.mjs promo --audio "album/Sonic Dreams.wav"   # the whole song, 1920x1080
+```
 
 Tools need a checkout of the app at `../javascriptmusic` (or set `JAVASCRIPTMUSIC`).
 `compare.py` needs numpy and scipy.

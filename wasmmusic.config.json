@@ -4,13 +4,13 @@
       "name": "Sonic Dreams",
       "songfilename": "tracks/sonic-dreams/song.js",
       "synthfilename": "tracks/sonic-dreams/synth.ts",
-      "fragmentshader": "shaders/shader_starfield.glsl"
+      "fragmentshader": "shaders/shader_designer_demo.glsl"
     },
     {
       "name": "Sonic Dreams (original samples)",
       "songfilename": "tracks/sonic-dreams/song-original.js",
       "synthfilename": "tracks/sonic-dreams/synth-samples.ts",
-      "fragmentshader": "shaders/shader_starfield.glsl"
+      "fragmentshader": "shaders/shader_designer_demo.glsl"
     },
     {
       "name": "Beyond Imagination",
