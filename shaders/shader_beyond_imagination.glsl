@@ -271,7 +271,8 @@ vec3 sideStars(vec2 uv, float t) {
 
 // ---------------------------------------------------------------- words made of balls
 
-const float FOCUS = 3.0, DISTANCE = 34.0;         // one ball is one unit wide, more or less
+const float FOCUS = 3.0;                          // one ball is one unit wide, more or less
+#define DISTANCE (34.0 * max(1.0, 1.35 / right))  // further away on an upright screen: more letters fit
 const float CAMERA = 4.4;                         // the camera's height over the floor, in balls
 
 // mirror: seen in the floor. col, depth: what is behind

@@ -177,6 +177,7 @@ note, ringing on into the reverb. `song-original.js` keeps the module as written
 | `shaders/shader_beyond_imagination.glsl` | Beyond Imagination's visuals: new, inspired by its demo, see [Its demo](#its-demo) |
 | `shaders/shader_starfield.glsl` | the cover's starfield: a 3D starfield, the camera flying in and out, panning and rolling; repeats every 8 s |
 | `artwork/cover.png`, `tools/cover.mjs` | the cover (3000×3000): the piano part in the app's song editor over the starfield, neon title (`node tools/cover.mjs`, with the app's dev server running) |
+| `artwork/beyond-imagination-cover.png`, `tools/cover-beyond.mjs` | Beyond Imagination's cover and Spotify Canvas: the words in balls over the tiled floor, drawn by the song's own shader |
 | `tools/drum-resynth.py`, `faust/synth/drumdata.ts` | measures the drum samples (from the instrument test's sample render) and writes the parameters the drum voice plays |
 
 ## The demo
@@ -200,6 +201,9 @@ The scroller tells the story of the demo, the remaster and the shader. Its text 
 ```sh
 node tools/video.mjs canvas                                   # renders/sonic-dreams-canvas.mp4: 1080x1920, a silent 7.7 s loop with the credits
 node tools/video.mjs promo --audio "album/Sonic Dreams.wav" --fps 60   # the whole song, 1920x1080
+node tools/cover-beyond.mjs                                    # Beyond Imagination: the cover, and renders/beyond-imagination-canvas.mp4
+node tools/video.mjs promo renders/beyond-imagination.mp4 --shader shaders/shader_beyond_imagination.glsl \
+    --song tracks/beyond-imagination/song.js --audio "album/Beyond Imagination.wav" --to 209.75 --fps 60   # with the notes lighting up
 ```
 
 Tools need a checkout of the app at `../javascriptmusic` (or set `JAVASCRIPTMUSIC`).
