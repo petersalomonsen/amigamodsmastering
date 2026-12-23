@@ -2,11 +2,11 @@
 // Sonic Dreams: a modern recreation of the demo the tune was made for.
 //
 // The original: "Designer" by Pure Metal Coders, Commodore Amiga, released at the
-// Amega Party in Porsgrunn, Norway, June 1991.
+// Amega Party at Kjolnes ungdomsskole in Porsgrunn, Norway, 29 June 1991.
 //   Code and graphics: Designer    Graphics: Ramjet    Music: Peter Salomonsen
 //   https://demozoo.org/productions/88615/
 // Recreated with Designer's permission. Everything here is drawn anew, by formulas at
-// the full resolution; no graphics or code from the original are used.
+// the full resolution. The only thing taken from the original is the scroller's font.
 //
 // The scenes follow the original's, cut to the music (section times below):
 //   stars    the opening: a flight through stars, and a pen of blue light (it wrote the titles)
@@ -36,6 +36,7 @@ const float T_BREAK = 73.202;    // the snare break
 const float T_CITY = 77.042;
 const float T_BALL = 107.763;
 const float T_BUBBLES = 138.484;
+const bool SCROLLER = true;      // false: the pictures without the scrolling text
 const float T_END = 151.7;       // the released master ends here
 
 // beats since the drums came in: whole numbers fall on the beat, in every scene after it
@@ -66,6 +67,133 @@ float beatHit;   // 1 on the beat, falling to 0
 const uvec2 FONT[21] = uvec2[21](uvec2(0u,0u), uvec2(412296u,22093u), uvec2(143492u,4238u), uvec2(476719u,1070u), uvec2(476735u,17969u), uvec2(508432u,16911u), uvec2(1001009u,17982u), uvec2(1032734u,16927u), uvec2(508435u,17967u), uvec2(575039u,17969u), uvec2(1020036u,4255u), uvec2(230433u,1582u), uvec2(541200u,16927u), uvec2(585397u,17969u), uvec2(583347u,17969u), uvec2(476721u,17966u), uvec2(1001022u,16912u), uvec2(1001022u,21073u), uvec2(508430u,1086u), uvec2(1020036u,4228u), uvec2(575025u,17966u));
 const int TEXT[79] = int[79](13,20,18,10,5,16,7,19,7,17,0,18,4,12,15,13,15,14,18,7,14,5,15,6,7,0,1,0,8,17,4,16,9,10,5,18,6,7,18,10,8,14,7,17,8,17,4,16,9,10,5,18,17,4,13,11,7,19,16,20,17,7,0,13,7,19,4,12,0,5,15,6,7,17,18,2,3,3,2);
 const ivec2 LINE[8] = ivec2[8](ivec2(0,5), ivec2(5,16), ivec2(21,15), ivec2(36,8), ivec2(44,8), ivec2(52,6), ivec2(58,17), ivec2(75,4));   // start, length
+// ---------------------------------------------------------------- the scroller
+
+// The demo's own font, 16x16 pixels, characters 32-91 (two rows in each number, the left
+// pixel highest). The only thing here that is taken from the original; only the V is
+// changed, it looked like the U.
+const uint DEMO_FONT[480] = uint[480](0u,0u,0u,0u,0u,0u,0u,0u,25166784u,62915520u,62915520u,62915520u,25166208u,384u,62914944u,0u,71306976u,
+    106955296u,71303168u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,
+    0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,16778112u,25165952u,16777216u,0u,0u,0u,0u,0u,267394816u,503324160u,503324160u,
+    503324160u,503324160u,503324160u,520097776u,0u,267387128u,7864440u,7864440u,7864440u,7864440u,7864440u,
+    16257008u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,256u,58720640u,8388864u,0u,0u,
+    0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,8389056u,8388608u,0u,0u,0u,0u,0u,0u,0u,0u,0u,1073511438u,2014214174u,
+    2016835686u,2026273158u,2064023046u,2080798726u,2081308668u,0u,29361088u,96469440u,29360576u,29360576u,
+    29360576u,29360576u,65013744u,0u,536623118u,1879470086u,1879470086u,917564u,534804480u,1879076866u,1879474174u,
+    0u,536623110u,1879207938u,1879207942u,8126588u,1879470082u,1879207938u,939925500u,0u,1879470086u,1879470086u,
+    1879470086u,2013691902u,1073610758u,393222u,393222u,0u,2147381254u,1879207936u,1879080956u,1073610766u,
+    421894u,1879470086u,940449788u,0u,33294082u,201332736u,268447744u,1072723996u,1879470086u,1879453702u,
+    940449788u,0u,2147383310u,1612464184u,7340256u,267915256u,117444096u,469776384u,1879072768u,0u,536623118u,
+    1879470086u,940314608u,1073248268u,1879470086u,1879453702u,940449788u,0u,1073248268u,1879470086u,1879470086u,
+    940445686u,393222u,1879470094u,2015117304u,0u,0u,0u,25166208u,0u,384u,25165824u,0u,0u,0u,0u,0u,0u,0u,
+    0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,
+    0u,0u,0u,0u,0u,0u,0u,0u,0u,1073511438u,2013689862u,2013689862u,2147385342u,2013689862u,2013689862u,2013689862u,
+    0u,2147253262u,2080799750u,2080799750u,2082241564u,2080799750u,2080799750u,2081325052u,0u,1073510414u,
+    2013689862u,2013296640u,2013296640u,2013296640u,2013689862u,2014199804u,0u,2147253262u,2080799750u,2080799750u,
+    2080799750u,2080799750u,2080799750u,2081325052u,0u,1073511426u,2013296640u,2013296640u,2146992120u,2013296640u,
+    2013296640u,2080522238u,0u,1073511426u,2013296640u,2013296640u,2146992120u,2013296640u,2013296640u,2013296640u,
+    0u,1073510414u,2013689862u,2013296640u,2017359934u,2013689862u,2013689862u,2014199804u,0u,2013689862u,
+    2013689862u,2013689862u,2147385342u,2013689862u,2013689862u,2013689862u,0u,1073481696u,62915520u,62915520u,
+    62915520u,62915520u,62915520u,132136956u,0u,393222u,393222u,393222u,393222u,423942u,2013689862u,2081308668u,
+    0u,2013689870u,2015131704u,2020636896u,2042657664u,2143321696u,2083551256u,2014083078u,0u,2013296640u,
+    2013296640u,2013296640u,2013296640u,2013296640u,2013689862u,2014199804u,0u,2114878990u,2114878230u,2065070870u,
+    2040953254u,2045147334u,2026272774u,2013689862u,0u,2080800262u,2047245062u,2030467462u,2022078662u,2017884262u,
+    2015787062u,2014738462u,0u,1073511438u,2013689862u,2013689862u,2013689862u,2013689862u,2013689862u,2081308668u,
+    0u,2147252238u,2013689862u,2013689870u,2147385340u,2013296640u,2013296640u,2013296640u,0u,1073511438u,
+    2013689862u,2013689862u,2013689862u,2013689862u,2014214174u,2082357246u,0u,2147252238u,2013689862u,2013689870u,
+    2147385340u,2014083078u,2013689862u,2013689862u,0u,1073510414u,1879470080u,1879078912u,1073487870u,917510u,
+    421894u,2014199804u,0u,2147353536u,62915520u,62915520u,62915520u,62915520u,62915520u,62915520u,0u,2013689862u,
+    2013689862u,2013689862u,2013689862u,2013689862u,2013689862u,2081308668u,0u,2013689862u,2013689862u,2013689862u,
+    2013689862u,2013689886u,1010572920u,267388896u,0u,2013689862u,2013690054u,2026273254u,2040953254u,2065070870u,
+    2065071630u,2114878990u,0u,1073897478u,1879980060u,473435760u,132121536u,62916576u,242228280u,941387790u,
+    0u,2013689862u,2013689862u,2013689862u,2147368958u,393222u,423942u,2013675516u,0u,2147352590u,1966140u,
+    7864560u,31458240u,125832960u,503331840u,2013298686u,0u,0u,0u,0u,0u,0u,0u,0u,0u);
+// the text, from shaders/scrolltext.txt: edit it there, then run tools/scrolltext.mjs
+//<scrolltext>
+const float SCROLL_START = 4.0;
+const int SCROLL_LENGTH = 1477;
+const uint SCROLL[296] = uint[296](800246120u,616173580u,598891968u,872569711u,784281647u,848300265u,30333029u,0u,889407852u,12480563u,11417698u,
+    423889908u,553706585u,885980012u,797637504u,564137572u,884641843u,882306213u,631455758u,866388338u,797706304u,
+    634608685u,746991666u,872565100u,763627880u,3283433u,749142049u,10154021u,818084646u,866533433u,553700587u,
+    8653102u,10415084u,883063406u,563513408u,684721060u,866389225u,9866496u,868145508u,244771171u,0u,0u,0u,
+    0u,0u,0u,0u,0u,0u,630196288u,866388973u,684460096u,684723695u,684723489u,767438885u,848776560u,598874304u,
+    634526517u,698576947u,803473772u,881291317u,755034659u,210672885u,881761280u,13524149u,587352993u,3299631u,
+    9848941u,637742054u,553700277u,802162990u,851630656u,620969189u,585574774u,620992815u,922901740u,565447656u,
+    872626539u,3856744u,684720128u,784076009u,763768869u,801792037u,852951085u,882298917u,797707041u,214903140u,
+    9627712u,839071863u,864443173u,881068325u,9866496u,564026209u,885660672u,12226617u,9891178u,239441489u,
+    553648128u,649857836u,3361344u,10701431u,755128884u,210672885u,788740672u,285449006u,699139217u,887499756u,
+    553708773u,666541248u,683673964u,788725039u,901746734u,799211570u,866388334u,968497984u,632724736u,665198643u,
+    3877223u,684720128u,882294821u,13576564u,553868281u,633866610u,666540321u,14613376u,872570017u,851183976u,
+    565877225u,633008172u,898630451u,886501415u,872573888u,788744296u,851446060u,763832815u,14u,0u,0u,0u,
+    0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,215939968u,9866496u,598162797u,631455758u,665245760u,565379105u,
+    637684089u,855846255u,865267055u,553863232u,632724736u,612814860u,801792037u,799223853u,780406066u,700375076u,
+    633867891u,697510883u,3881454u,771906100u,13524271u,855792801u,11717236u,788683316u,637745518u,285400050u,
+    3216985u,872631650u,633866600u,697510883u,553859566u,798755186u,872474990u,700451176u,688061345u,587337779u,
+    752237345u,9592097u,632739944u,12251186u,898549859u,613894252u,701189312u,3881454u,604133940u,13557106u,
+    872570017u,13523887u,771902369u,211237487u,814124224u,965216549u,768276864u,248388405u,0u,0u,0u,0u,0u,
+    0u,0u,0u,0u,631455744u,881761280u,13524149u,637688993u,752278703u,802163937u,800588719u,766679424u,12509196u,
+    802355760u,900203315u,784076083u,565653541u,851446572u,763832815u,746991628u,553797996u,612797632u,637594789u,
+    915672239u,604216485u,784076079u,9866496u,630663411u,13799470u,867118071u,13851584u,587357103u,852949807u,
+    803160078u,749902656u,604171241u,3357999u,872565665u,553838952u,649857836u,764841216u,696678464u,851337262u,
+    9866496u,13863278u,902969968u,59762u,0u,0u,901722112u,780405038u,598147108u,9907572u,738389362u,688020905u,
+    922882094u,847775909u,848772591u,12226572u,864430455u,747297139u,869716025u,922798313u,9906536u,866053107u,
+    9906240u,886217911u,864291749u,630388928u,13799438u,817630441u,801901477u,446053557u,562716096u,582376691u,
+    869719660u,566290665u,607861095u,3493u,564346880u,637745902u,568069295u,782665972u,103u);
+//</scrolltext>
+
+const float LETTER = 0.125;          // a letter's width on the screen
+const float SCROLL_Y = -0.80;
+
+int scrollChar(int i) {
+    if (i < 0 || i >= SCROLL_LENGTH) return 0;
+    return int((SCROLL[i / 5] >> uint(6 * (i % 5))) & 63u);
+}
+float fontPixel(int ch, ivec2 p) {
+    if (p.x < 0 || p.y < 0 || p.x > 15 || p.y > 15) return 0.0;
+    uint w = DEMO_FONT[ch * 8 + (p.y >> 1)];
+    return float((w >> uint((p.y & 1) == 0 ? 31 - p.x : 15 - p.x)) & 1u);
+}
+// how much of a letter covers p (in font pixels, y down). The pixels are blended and cut at
+// the half, which turns the 1991 stairs into smooth edges at any size
+float letter(int ch, vec2 p, float aa) {
+    p -= 0.5;
+    ivec2 i = ivec2(floor(p)); vec2 f = p - vec2(i);
+    float v = mix(mix(fontPixel(ch, i), fontPixel(ch, i + ivec2(1, 0)), f.x),
+                  mix(fontPixel(ch, i + ivec2(0, 1)), fontPixel(ch, i + ivec2(1, 1)), f.x), f.y);
+    return smoothstep(0.5 - aa, 0.5 + aa, v);
+}
+
+vec3 scroller(vec3 col, vec2 uv, float t) {
+    if (t < SCROLL_START || abs(uv.y - SCROLL_Y) > 0.22) return col;
+    float right = resolution.x / min(resolution.x, resolution.y);
+    float x = (uv.x - right) / LETTER + (t - SCROLL_START) * 5.0 / BEAT;      // in letters: five pass a beat
+    if (x < 0.0 || x > float(SCROLL_LENGTH) + 2.0 * right / LETTER) return col;
+    float wave = 0.045 * sin(uv.x * 2.1 - beats(t) * TAU / 8.0);
+    float y = (SCROLL_Y + wave - uv.y) / LETTER * 16.0 + 7.0;                 // in font pixels, down from the top
+    int i = int(floor(x));
+    int ch = scrollChar(i);
+    vec2 p = vec2(fract(x) * 16.0, y);
+    float aa = clamp(px / LETTER * 16.0, 0.06, 0.5);
+    // a darker band to read against
+    float band = smoothstep(17.0, 6.0, abs(y - 7.0));
+    col *= 1.0 - 0.62 * band;
+    if (ch == 0 || y < -3.0 || y > 19.0) return col;
+    // the original had the letters in five sizes, to let them come from far away: here they
+    // are the depth behind each letter
+    vec2 c = vec2(8.0, 7.0);
+    for (int k = 3; k >= 1; k--) {
+        float s = 1.0 - 0.125 * float(k);
+        vec2 q = (p - c - vec2(0.0, 0.9 * float(k))) / s + c;
+        col = mix(col, vec3(0.10, 0.05, 0.42) * (1.35 - 0.3 * float(k)), letter(ch, q, aa / s) * 0.85);
+    }
+    // the front: copper colours, and a light passing over them on the beat
+    float front = letter(ch, p, aa), v = clamp(y / 14.0, 0.0, 1.0);
+    vec3 copper = v < 0.5 ? mix(vec3(0.75, 0.97, 1.0), vec3(0.12, 0.50, 1.0), v * 2.0) : mix(vec3(0.95, 0.30, 0.95), vec3(1.0, 0.86, 0.55), v * 2.0 - 1.0);
+    float sweep = fract(beats(t) / 4.0) * 5.0 - 1.0;
+    float shine = exp(-20.0 * pow((uv.x + uv.y * 0.4) / right * 0.5 + 0.5 - sweep, 2.0));
+    return mix(col, copper * (1.05 + 0.5 * shine), front);
+}
+
 // ---------------------------------------------------------------- stars
 
 // stars flying towards the viewer: sheets of cells through the depth, one star a cell
@@ -616,6 +744,7 @@ void main() {
     else if (t < T_BALL) col = sceneCity(uv, t);
     else if (t < T_BUBBLES) col = sceneBall(uv, t);
     else col = sceneBubbles(uv, t);
+    if (SCROLLER && credit.x < 0.5) col = scroller(col, uv, t);
     if (credit.x > 0.5) col = credits(col, uv, int(credit.x + 0.5) - 1, credit.y * 60.0, 1.0, 0.8);
 
     // a flash of light on each cut, and slow fades at the two ends

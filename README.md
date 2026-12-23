@@ -3,7 +3,7 @@
 *Sonic Dreams* is a ProTracker module I made on the Amiga in February 1991. It is the
 soundtrack of Pure Metal Coders'
 [*Designer Intro*](https://demozoo.org/productions/88615/) (code by Designer, graphics by
-Ramjet), released at the Amega Party on 29 June 1991
+Ramjet), released at the Amega Party at Kjølnes ungdomsskole in Porsgrunn, Norway, on 29 June 1991
 ([video](https://www.youtube.com/watch?v=3FKr6Kgndbc)). The module comes from
 `amigastuff/music/sonic-dreams`. This repo is a [WebAssembly Music](https://webassemblymusic.pages.dev/)
 project that plays the module's sequence **exactly as written**, but with every
@@ -181,8 +181,8 @@ note, ringing on into the reverb. `song-original.js` keeps the module as written
 `shaders/shader_designer_demo.glsl` recreates the demo *Sonic Dreams* was made for:
 [*Designer*](https://demozoo.org/productions/88615/) by Pure Metal Coders, Amega Party 1991.
 **Code and graphics: Designer. Graphics: Ramjet. Music: Peter Salomonsen.** It is made with
-Designer's permission, and everything is drawn anew by formulas at full resolution: no code
-or graphics from the original are in it, and its titles and texts are left out.
+Designer's permission, and the scenes are drawn anew by formulas at full resolution, without
+the original's code, pictures or texts. One thing is the original's: the scroller's font.
 
 The scenes follow the original's and change with the music: stars and a pen of blue light;
 solids turning in the blue grid room with a yellow lamp around them, a new one every pattern;
@@ -190,9 +190,13 @@ the city by the water with fireworks on the beat, and the credits; the ball on t
 table, landing on the kick and then the snare; and the bubbles. New are the reflections, the lighting,
 the depth and the light effects. It fits any format, landscape or upright.
 
+The scroller tells the story of the demo, the remaster and the shader. Its text is in
+`shaders/scrolltext.txt`; after editing it, `node tools/scrolltext.mjs` packs it into the shader
+(and says so if a part is too long for its scene). `SCROLLER = false` in the shader turns it off.
+
 ```sh
 node tools/video.mjs canvas                                   # renders/sonic-dreams-canvas.mp4: 1080x1920, a silent 7.7 s loop with the credits
-node tools/video.mjs promo --audio "album/Sonic Dreams.wav"   # the whole song, 1920x1080
+node tools/video.mjs promo --audio "album/Sonic Dreams.wav" --fps 60   # the whole song, 1920x1080
 ```
 
 Tools need a checkout of the app at `../javascriptmusic` (or set `JAVASCRIPTMUSIC`).
