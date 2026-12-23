@@ -1,14 +1,14 @@
 #version 300 es
-// Beyond Imagination: a modern recreation of the demo the tune was made for.
+// Beyond Imagination: new visuals made in code, inspired by the demo the tune was made for.
 //
-// Based on an Amiga demo from 1991 (Beyond Imagination, 1 February 1991).
+// Music from the Amiga demo "Beyond Imagination" (1991).
 //   Music and original demo code: Peter Salomonsen (a.k.a. Devastator)
 //   https://demozoo.org/productions/212847/
 // The ideas and the movements come from the original code; everything is drawn anew, by
 // formulas, also both alphabets.
 //
 // The scenes, cut to the music (section times below):
-//   stars    the flight through stars of the opening, the title and the credits
+//   stars    the flight through stars of the opening, and the credits
 //   balls    words made of balls. As in the original, each column of balls is turned a bit
 //            more than the one before it, around two axes, so the line twists and curls
 //   cruise   the chip wave alone: slow stars and the scroller
@@ -57,14 +57,16 @@ vec3 hash3(vec2 p) {
 // The texts, to read. Edit them in shaders/scrolltext-beyond.txt and run tools/scrolltext-beyond.mjs:
 // the numbers below are these letters, packed.
 //
-// title: BEYOND
-// title: IMAGINATION
-// title: BASED ON AN
-// title: AMIGA DEMO
-// title: FROM 1991
+// title: MUSIC FROM THE AMIGA DEMO
+// title: "BEYOND IMAGINATION"
+// title: (1991)
 // title: MUSIC AND ORIGINAL DEMO CODE
 // title: PETER SALOMONSEN
 // title: (A.K.A. DEVASTATOR)
+// title: REMASTERED IN
+// title: WEBASSEMBLY MUSIC
+// title: NEW VISUALS MADE IN CODE,
+// title: INSPIRED BY THE DEMO
 //
 // balls, from 19.4 s:
 //   BEYOND IMAGINATION! A DEMO FROM 1991. EVERY BALL IS CALCULATED WHILE YOU WATCH.
@@ -110,7 +112,7 @@ const uint BALL_FONT[64] = uint[64](0u,29696u,0u,0u,0u,0u,0u,24576u,0u,0u,0u,0u,
     18400814u,15255103u,18536127u,17453727u,24823342u,32641183u,589344u,31491106u,18157727u,1082431u,32772383u,
     32575775u,15255086u,9065119u,14243374u,10179231u,19584681u,17333776u,31491134u,29426780u,32575583u,18157905u,
     17046800u,18667121u,0u,0u,0u,0u,0u);
-const uint TEXT[229] = uint[229](784308578u,565612580u,881257063u,453609u,764821537u,801792047u,426053677u,915669905u,570662053u,688048929u,
+const uint TEXT[245] = uint[245](784308578u,565612580u,881257063u,453609u,764821537u,801792047u,426053677u,915669905u,570662053u,688048929u,
     746991667u,881249635u,685508901u,956455721u,568069487u,691702004u,13537332u,764819812u,285419874u,3737177u,
     872569396u,956455861u,847514991u,563511333u,10414706u,697830633u,631454318u,12251172u,763628449u,688003561u,
     851370030u,3381367u,630663732u,870717696u,798644352u,680266098u,768817778u,553700577u,441262132u,805365075u,
@@ -130,12 +132,14 @@ const uint TEXT[229] = uint[229](784308578u,565612580u,881257063u,453609u,764821
     872570017u,800590184u,872626548u,805521512u,839096428u,13797865u,3898350u,598162797u,9627712u,902969968u,
     847513970u,616443941u,902300453u,666540974u,635083520u,553839168u,9067968u,870251682u,565505189u,702286180u,
     635177524u,634337378u,15124653u,598162797u,580349978u,764886241u,901225250u,809122419u,248404449u,223588u,
-    817627136u,883166117u,616173580u,780568768u,684722535u,616443941u,966140005u,765873071u,565877217u,582679156u,
-    9592033u,780405679u,564042593u,800479488u,11992230u,759535185u,9346293u,788679585u,782662258u,630197025u,
-    797707245u,882313572u,567020709u,784260076u,555936115u,243591886u,567957760u,802299187u,626u);
+    817627136u,883166117u,616173580u,780568768u,684722535u,616443941u,869716069u,848824553u,684723055u,699797541u,
+    630196327u,629681133u,9628665u,698227561u,799492206u,423919790u,901026905u,553794163u,851183918u,565877225u,
+    764821548u,616443951u,634543141u,747057202u,867892079u,243567525u,3806123u,864512356u,851396724u,565599369u,
+    634019123u,934973476u,869144741u,967977829u,701455168u,14572451u,567753334u,565447916u,782502244u,630388928u,
+    818866764u,9591977u,684723810u,764821541u,47u);
 const vec3 SCROLLS[4] = vec3[4](vec3(57.80, 79.0, 239.0), vec3(89.60, 318.0, 257.0), vec3(158.70, 642.0, 301.0), vec3(193.30, 943.0, 89.0));   // start time, first letter, length
 const vec3 BALL_TEXTS[2] = vec3[2](vec3(19.40, 0.0, 79.0), vec3(127.90, 575.0, 67.0));   // start time, first letter, length
-const ivec2 TITLES[8] = ivec2[8](ivec2(1032,6), ivec2(1038,11), ivec2(1049,11), ivec2(1060,10), ivec2(1070,9), ivec2(1079,28), ivec2(1107,16), ivec2(1123,19));
+const ivec2 TITLES[10] = ivec2[10](ivec2(1032,25), ivec2(1057,20), ivec2(1077,6), ivec2(1083,28), ivec2(1111,16), ivec2(1127,19), ivec2(1146,13), ivec2(1159,17), ivec2(1176,25), ivec2(1201,20));
 const float COLUMNS = 7.0;   // columns of balls a beat
 //</text>
 
@@ -387,17 +391,22 @@ vec3 image(vec2 uv, float t) {
         // the stars turn towards new directions, as they did
         vec2 way = vec2(0.5 * sin(t * 0.21), 0.3 * sin(t * 0.33));
         vec3 col = starfield(uv + way, t * 0.10, 0.75) + vec3(0.02, 0.01, 0.06) * (1.0 - 0.4 * uv.y);
-        float cell = min(0.052, right / 19.0), sh = mod(t, 5.0) * 1.6 - 3.0;
-        float a = smoothstep(0.6, 2.4, t) * smoothstep(6.8, 6.1, t), b = smoothstep(6.9, 8.3, t) * smoothstep(12.6, 11.9, t), c = smoothstep(12.7, 14.3, t) * smoothstep(19.2, 18.4, t);
-        col = title(col, uv, 0, vec2(0.0, 0.22), cell * 1.35, a, sh, gold0, gold1);
-        col = title(col, uv, 1, vec2(0.0, -0.20), cell, a, sh - 0.3, gold0, gold1);
-        col = title(col, uv, 2, vec2(0.0, 0.34), cell * 0.8, b, sh, ice0, ice1);
-        col = title(col, uv, 3, vec2(0.0, 0.0), cell * 1.05, b, sh, gold0, gold1);
-        col = title(col, uv, 4, vec2(0.0, -0.34), cell * 0.8, b, sh, ice0, ice1);
-        float small = min(0.034, right / 46.0), name = min(0.052, right / 26.0);
-        col = title(col, uv, 5, vec2(0.0, 5.4 * name), small, c, sh, ice0, ice1);
-        col = title(col, uv, 6, vec2(0.0, 0.0), name, c, sh, gold0, gold1);
-        return title(col, uv, 7, vec2(0.0, -5.4 * name), small, c, sh, ice0, ice1);
+        float sh = mod(t, 5.0) * 1.6 - 3.0;
+        // the three screens: fades in between the first two times (s), out between the last two
+        float a = smoothstep(0.6, 2.0, t) * smoothstep(6.6, 5.9, t);
+        float b = smoothstep(6.7, 8.0, t) * smoothstep(12.8, 12.1, t);
+        float c = smoothstep(12.9, 14.2, t) * smoothstep(19.2, 18.5, t);
+        float small = min(0.034, right / 46.0), name = min(0.052, right / 31.0);
+        col = title(col, uv, 0, vec2(0.0, 5.4 * name), small, a, sh, ice0, ice1);
+        col = title(col, uv, 1, vec2(0.0, 0.0), name, a, sh, gold0, gold1);
+        col = title(col, uv, 2, vec2(0.0, -5.4 * name), small, a, sh, ice0, ice1);
+        col = title(col, uv, 3, vec2(0.0, 5.4 * name), small, b, sh, ice0, ice1);
+        col = title(col, uv, 4, vec2(0.0, 0.0), name, b, sh, gold0, gold1);
+        col = title(col, uv, 5, vec2(0.0, -5.4 * name), small, b, sh, ice0, ice1);
+        col = title(col, uv, 6, vec2(0.0, 7.8 * name), small, c, sh, ice0, ice1);
+        col = title(col, uv, 7, vec2(0.0, 2.4 * name), name, c, sh, gold0, gold1);
+        col = title(col, uv, 8, vec2(0.0, -3.0 * name), small, c, sh, ice0, ice1);
+        return title(col, uv, 9, vec2(0.0, -7.4 * name), small, c, sh, ice0, ice1);
     }
     if (t < T_CRUISE) {
         float u = t - T_BALLS;

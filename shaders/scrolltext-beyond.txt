@@ -4,14 +4,16 @@
 # made of balls; one starting with = is a line of the opening titles, in the order they are
 # shown (the shader's image() places them). Letters: A-Z 0-9 and . , : ! ' " ( ) - ? /
 
-=BEYOND
-=IMAGINATION
-=BASED ON AN
-=AMIGA DEMO
-=FROM 1991
+=MUSIC FROM THE AMIGA DEMO
+="BEYOND IMAGINATION"
+=(1991)
 =MUSIC AND ORIGINAL DEMO CODE
 =PETER SALOMONSEN
 =(A.K.A. DEVASTATOR)
+=REMASTERED IN
+=WEBASSEMBLY MUSIC
+=NEW VISUALS MADE IN CODE,
+=INSPIRED BY THE DEMO
 
 *19.4
 BEYOND IMAGINATION! A DEMO FROM 1991. EVERY BALL IS CALCULATED WHILE YOU WATCH.

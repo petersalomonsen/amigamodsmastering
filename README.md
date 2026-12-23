@@ -174,7 +174,7 @@ note, ringing on into the reverb. `song-original.js` keeps the module as written
 | `tools/remove-echoes.mjs` | takes hand-written echoes out of a `song.js` |
 | `shaders/shader_designer_demo.glsl` | Sonic Dreams' visuals: a recreation of the demo, see [The demo](#the-demo) |
 | `tools/video.mjs` | renders the visuals to video: a Spotify Canvas loop, a promo video with the music, stills |
-| `shaders/shader_beyond_imagination.glsl` | Beyond Imagination's visuals: a recreation of its demo, see [Its demo](#its-demo) |
+| `shaders/shader_beyond_imagination.glsl` | Beyond Imagination's visuals: new, inspired by its demo, see [Its demo](#its-demo) |
 | `shaders/shader_starfield.glsl` | the cover's starfield: a 3D starfield, the camera flying in and out, panning and rolling; repeats every 8 s |
 | `artwork/cover.png`, `tools/cover.mjs` | the cover (3000×3000): the piano part in the app's song editor over the starfield, neon title (`node tools/cover.mjs`, with the app's dev server running) |
 | `tools/drum-resynth.py`, `faust/synth/drumdata.ts` | measures the drum samples (from the instrument test's sample render) and writes the parameters the drum voice plays |
@@ -354,11 +354,12 @@ node tools/render.mjs beyond-imagination --auto
 
 ## Its demo
 
-`shaders/shader_beyond_imagination.glsl` recreates the demo. How things move was read from the original program: the words made of
-balls, where each column is turned a little more than the one before; the flight through stars;
-the stars passing sideways in six speeds; the scroller swinging over the tiled floor.
-Everything is drawn anew by formulas, with new letters. New are also the reflections, the tiles lighting up on the beat, and the lights on the
-horizon, which are the notes playing at the moment.
+`shaders/shader_beyond_imagination.glsl` is new visuals made in code, inspired by the demo. How
+things move comes from my code in the original program: the words made of balls, where each
+column is turned a little more than the one before; the flight through stars; the stars passing
+sideways in six speeds; the scroller swinging over the tiled floor. Everything is drawn anew by
+formulas, with new letters. New are also the reflections, the tiles lighting up on the beat, and
+the lights on the horizon, which are the notes playing at the moment.
 
 The texts are in `shaders/scrolltext-beyond.txt`; after editing them,
 `node tools/scrolltext-beyond.mjs` packs them into the shader and says if one is too long for
