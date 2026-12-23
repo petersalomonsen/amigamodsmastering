@@ -2329,7 +2329,11 @@ E-1 0A C0C | B-1 0A C08 | E-2 0A C10 | G-2 0A C08
 
 const order = [0, 1, 2, 3, 4, 5, 6, 7, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 16, 18, 19, 18, 17, 20, 17, 21, 22, 23, 24, 25, 26, 17, 20, 17, 21, 27, 28, 29, 30, 31, 32, 33];
 
-await playModule({ patterns, order, speed: 6, bpm: 125, outroSeconds: 3 });
+// The module loops: its last row (B0D) jumps back to position 13, where the chip wave
+// plays alone. So does this, and after 4 bars of the repeat it fades out over the next 4
+// (a bar is 1.92 s here), then leaves time for the echoes and the hall to ring out.
+const BAR = 1.92;
+await playModule({ patterns, order, speed: 6, bpm: 125, fade: { after: 4 * BAR, seconds: 4 * BAR }, outroSeconds: 5 });
 loopHere();
 
 // ---------------------------------------------------------------------------

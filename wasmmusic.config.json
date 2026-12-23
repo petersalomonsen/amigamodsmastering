@@ -16,17 +16,17 @@
       "name": "Beyond Imagination",
       "songfilename": "tracks/beyond-imagination/song.js",
       "synthfilename": "tracks/beyond-imagination/synth.ts",
-      "fragmentshader": "shaders/shader_starfield.glsl"
+      "fragmentshader": "shaders/shader_beyond_imagination.glsl"
     },
     {
       "name": "Beyond Imagination (original samples)",
       "songfilename": "tracks/beyond-imagination/song.js",
       "synthfilename": "tracks/beyond-imagination/synth-samples.ts",
-      "fragmentshader": "shaders/shader_starfield.glsl"
+      "fragmentshader": "shaders/shader_beyond_imagination.glsl"
     }
   ],
   "name": "Beyond Imagination",
   "songfilename": "tracks/beyond-imagination/song.js",
   "synthfilename": "tracks/beyond-imagination/synth.ts",
-  "fragmentshader": "shaders/shader_starfield.glsl"
+  "fragmentshader": "shaders/shader_beyond_imagination.glsl"
 }

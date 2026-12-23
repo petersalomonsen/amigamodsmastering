@@ -1,5 +1,7 @@
 # Sonic Dreams: synth remaster
 
+**Open in the app, then press play:** [Sonic Dreams](https://webassemblymusic.pages.dev/?gitrepo=amigamodsmastering&remote=https://webassemblymusic.pages.dev/gitproxy/github.com/petersalomonsen/amigamodsmastering.git&song=Sonic%20Dreams) · [Beyond Imagination](https://webassemblymusic.pages.dev/?gitrepo=amigamodsmastering&remote=https://webassemblymusic.pages.dev/gitproxy/github.com/petersalomonsen/amigamodsmastering.git&song=Beyond%20Imagination)
+
 *Sonic Dreams* is a ProTracker module I made on the Amiga in February 1991. It is the
 soundtrack of Pure Metal Coders'
 [*Designer Intro*](https://demozoo.org/productions/88615/) (code by Designer, graphics by
@@ -17,8 +19,8 @@ retriggers all work as before, now driving real-time instruments.
 
 | Track in the app | Sequence | Mix |
 |---|---|---|
-| Sonic Dreams | `song.js` (hand-made echoes removed, see below) | `synth.ts`: synth voices, mixed per instrument |
-| Sonic Dreams (original samples) | `song-original.js`, the module as written | `synth-samples.ts`: the 8-bit samples, for A/B |
+| [Sonic Dreams](https://webassemblymusic.pages.dev/?gitrepo=amigamodsmastering&remote=https://webassemblymusic.pages.dev/gitproxy/github.com/petersalomonsen/amigamodsmastering.git&song=Sonic%20Dreams) | `song.js` (hand-made echoes removed, see below) | `synth.ts`: synth voices, mixed per instrument |
+| [Sonic Dreams (original samples)](https://webassemblymusic.pages.dev/?gitrepo=amigamodsmastering&remote=https://webassemblymusic.pages.dev/gitproxy/github.com/petersalomonsen/amigamodsmastering.git&song=Sonic%20Dreams%20%28original%20samples%29) | `song-original.js`, the module as written | `synth-samples.ts`: the 8-bit samples, for A/B |
 
 Both are mastered to about -14 LUFS.
 
@@ -172,7 +174,8 @@ note, ringing on into the reverb. `song-original.js` keeps the module as written
 | `tools/remove-echoes.mjs` | takes hand-written echoes out of a `song.js` |
 | `shaders/shader_designer_demo.glsl` | Sonic Dreams' visuals: a recreation of the demo, see [The demo](#the-demo) |
 | `tools/video.mjs` | renders the visuals to video: a Spotify Canvas loop, a promo video with the music, stills |
-| `shaders/shader_starfield.glsl` | Beyond Imagination's visuals (and the cover's): a 3D starfield, the camera flying in and out, panning and rolling; repeats every 8 s |
+| `shaders/shader_beyond_imagination.glsl` | Beyond Imagination's visuals: a recreation of its demo, see [Its demo](#its-demo) |
+| `shaders/shader_starfield.glsl` | the cover's starfield: a 3D starfield, the camera flying in and out, panning and rolling; repeats every 8 s |
 | `artwork/cover.png`, `tools/cover.mjs` | the cover (3000×3000): the piano part in the app's song editor over the starfield, neon title (`node tools/cover.mjs`, with the app's dev server running) |
 | `tools/drum-resynth.py`, `faust/synth/drumdata.ts` | measures the drum samples (from the instrument test's sample render) and writes the parameters the drum voice plays |
 
@@ -227,17 +230,20 @@ Offline, the synth version renders at about 9× real time.
 
 # Beyond Imagination
 
-*Beyond Imagination* is a module I made in December 1990 as Devastator of Miranda, the
-soundtrack of Miranda's demo [*Beyond Imagination*](https://demozoo.org/productions/212847/)
-(code and music by Devastator), released on
-1 February 1991. `modules/beyond imagination.mod` is the original, unchanged. Its sample
+*Beyond Imagination* is a module I made in December 1990 as Devastator, for an
+[Amiga demo](https://demozoo.org/productions/212847/) of the same name that I also coded,
+released on 1 February 1991. `modules/beyond imagination.mod` is the original, unchanged. Its sample
 names were a scroller, so `song.js` names the samples after what they are
 (`tracks/beyond-imagination/convert.json`).
 
 | Track in the app | Mix |
 |---|---|
-| Beyond Imagination | `synth.ts`: synth voices |
-| Beyond Imagination (original samples) | `synth-samples.ts`: the 8-bit samples, for A/B |
+| [Beyond Imagination](https://webassemblymusic.pages.dev/?gitrepo=amigamodsmastering&remote=https://webassemblymusic.pages.dev/gitproxy/github.com/petersalomonsen/amigamodsmastering.git&song=Beyond%20Imagination) | `synth.ts`: synth voices |
+| [Beyond Imagination (original samples)](https://webassemblymusic.pages.dev/?gitrepo=amigamodsmastering&remote=https://webassemblymusic.pages.dev/gitproxy/github.com/petersalomonsen/amigamodsmastering.git&song=Beyond%20Imagination%20%28original%20samples%29) | `synth-samples.ts`: the 8-bit samples, for A/B |
+
+**The ending.** The module does not end: its last row jumps back (`B0D`) to where the chip
+wave plays alone. The song does the same and fades out over bars 5 to 8 of the repeat (`fade`
+in the `playModule` call in `song.js`).
 
 **Chords.** Samples 01 and 02 are chords (minor, major) recorded into one sample, so
 on the Amiga a chord moved up the keyboard in parallel, all its notes resampled
@@ -345,6 +351,18 @@ node ../javascriptmusic/tools/faust2as/faust2asc.js faust/sax.dsp --name Sax --f
 node tools/faust-setters.mjs faust/sax.ts                       # named setters for voices.ts
 node tools/render.mjs beyond-imagination --auto
 ```
+
+## Its demo
+
+`shaders/shader_beyond_imagination.glsl` recreates the demo. How things move was read from the original program: the words made of
+balls, where each column is turned a little more than the one before; the flight through stars;
+the stars passing sideways in six speeds; the scroller swinging over the tiled floor.
+Everything is drawn anew by formulas, with new letters. New are also the reflections, the tiles lighting up on the beat, and the lights on the
+horizon, which are the notes playing at the moment.
+
+The texts are in `shaders/scrolltext-beyond.txt`; after editing them,
+`node tools/scrolltext-beyond.mjs` packs them into the shader and says if one is too long for
+its scene. The shader itself shows them too, as comments above the packed numbers.
 
 ## License
 
